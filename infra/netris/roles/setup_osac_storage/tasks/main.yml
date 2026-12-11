@@ -1,6 +1,6 @@
 ---
 # Export the lab VAST facts for the E2E tests. This role no longer calls osac:
-# the root E2E session fixture (lab_storage) creates the StorageBackend and the
+# the root E2E session fixture (shared_storage) creates the StorageBackend and the
 # NFS/BLOCK tiers from these .env.infra keys. It only checks the appliance runs.
 # deploy-osac records the install choice (netris_storage_endpoint_enabled) in
 # .env.infra; without the storage endpoint the tiers cannot work, so export nothing.
