@@ -222,6 +222,7 @@ deploy-osac:
 		'OSAC_PULL_SECRET_PATH=$(OSAC_PULL_SECRET_PATH)' \
 		'OSAC_E2E_FABRIC_SNAPSHOT_CMD=$(abspath scripts/fabric-snapshot.sh)' \
 		> $(ENV_INFRA)
+	ansible-playbook playbooks/record-storage-choice.yml $(ANSIBLE_EXTRA)
 	@if virsh domstate $(LAB_VAST_DOMAIN) 2>/dev/null | grep -q running; then $(MAKE) --no-print-directory _storage-env; fi
 
 # VMaaS setup/gather is read-only: tenant resources remain owned by the suite fixtures.
@@ -258,7 +259,8 @@ test-maas-networking test-maas_networking:
 prepare-suite:
 	@case "$(DEPLOY_SUITE)" in caas|maas|bmaas|vmaas|full) ;; *) echo "Unsupported deployment suite: $(DEPLOY_SUITE)" >&2; exit 2;; esac
 	$(MAKE) setup-$(DEPLOY_SUITE) DEPLOY_SUITE=$(DEPLOY_SUITE)
-	@if virsh domstate $(LAB_VAST_DOMAIN) 2>/dev/null | grep -q running; then \
+	@if grep -qx 'OSAC_E2E_STORAGE_ENABLED=true' $(ENV_INFRA) 2>/dev/null && \
+	    virsh domstate $(LAB_VAST_DOMAIN) 2>/dev/null | grep -q running; then \
 		$(MAKE) --no-print-directory setup-storage DEPLOY_SUITE=$(DEPLOY_SUITE) EXTRA_VARS='$(EXTRA_VARS)'; \
 	fi
 
