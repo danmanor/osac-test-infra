@@ -185,8 +185,9 @@ vast-vip-routes:
 netris-orphan-sweep:
 	$(abspath scripts/netris-orphan-sweep.py) --config $(abspath config)
 
-# Register the VAST backend and the NFS/BLOCK tiers the E2E storage suite
-# selects, and publish the tier names to .env.infra. Run after deploy-osac.
+# Export the VAST backend and NFS/BLOCK tier facts to .env.infra; osac's E2E
+# fixtures register them. Makes no osac calls and skips when OSAC was installed
+# without the storage endpoint. Run after deploy-osac.
 setup-storage:
 	ansible-playbook playbooks/setup-storage.yml $(ANSIBLE_EXTRA)
 

@@ -312,7 +312,7 @@ The playbook shown is the direct backend Makefile entry point.
 | `setup-vmaas` | `playbooks/setup-vmaas.yml` | `KUBECONFIG`, `EXTRA_VARS`; uses the EVPN validation and VMaaS return-path variables below. |
 | `gather-vmaas` | `playbooks/gather-vmaas.yml` | `KUBECONFIG`, `OSAC_VM_KUBECONFIG`, `OSAC_NAMESPACE`, `EXTRA_VARS`; read-only (`oc get`, `oc logs`): writes `mgmt-cluster/vmaas/` (hub CRs, workload VMs and VMIs reduced to an allow-list without cloud-init data, UDN/NADs, SSH helper Pods, OSAC operator logs). The workflow runs `gather-infra` separately; `gather-full` runs both. |
 | `destroy-vmaas` | Makefile only | `KUBECONFIG` (hub). VMaaS setup creates no tenant resources, but the target deletes the helper Pods, Secrets and NetworkPolicies labeled `osac-e2e/ssh-helper=true` in every namespace (`kubectl delete -A`; nothing found is fine). Cluster prerequisites are removed by `destroy-ocp`. |
-| `setup-caas` | `playbooks/setup-caas.yml` | `CAAS_*`, `OSAC_TEST_TENANT_NAME`, `EXTRA_VARS`; prepares BMaaS worker VMs, checks worker capacity, and exports the lab ExternalIPPool facts to `.env.infra`; it makes no osac calls (osac's E2E fixtures create the pool, BMI types and catalog; `deploy-caas` registers the DiskImage, ClusterVersion link, BMI types and catalog item itself). Task commands use `kubeconfig_path` (default `/root/.kube/config`). |
+| `setup-caas` | `playbooks/setup-caas.yml` | `CAAS_*`, `OSAC_TEST_TENANT_NAME`, `EXTRA_VARS`; prepares BMaaS worker VMs, checks worker capacity, and exports the lab ExternalIPPool facts to `.env.infra`; it makes no osac calls (osac's E2E fixtures create the pool; the CaaS tests create their own `ci-worker-bm` type; the manual `deploy-caas` flow registers the DiskImage, ClusterVersion link, `ci-worker`/`g5` BMI types and `netris-ocp-small` catalog item through `create-caas/tasks/osac-catalog.yml`). Task commands use `kubeconfig_path` (default `/root/.kube/config`). |
 | `deploy-caas` | `playbooks/deploy-caas.yml` | `CAAS_*`, `OSAC_TEST_TENANT_NAME`, `EXTRA_VARS`; creates the CaaS catalog cluster with one `ci-worker` BareMetalInstanceType. Task commands use `kubeconfig_path` (default `/root/.kube/config`). |
 | `setup-bmc` | `playbooks/setup-bmc.yml` | `EXTRA_VARS`; uses `bare_metal_services`, `bmc_net_*`, and `sushy_tools_*`. |
 | `setup-bmaas` | `playbooks/setup-bmaas.yml` | `DEPLOY_SUITE=bmaas`, `EXTRA_VARS`; uses BMC, BMaaS, and BM provisioning-network variables. Appends the BMaaS and lab ExternalIPPool keys to `.env.infra`; osac's E2E fixtures create the catalog items and BMI type. Task commands use `kubeconfig_path` (default `/root/.kube/config`). |
@@ -344,7 +344,7 @@ The playbook shown is the direct backend Makefile entry point.
 | `push-golden` | `oras push` of the golden qcow2 and its `.meta` | `LAB_VAST_GOLDEN_REF` (required), `LAB_VAST_GOLDEN_IMAGE`; publishes the artifact `deploy-storage` pulls. |
 | `vast-ui-forward` | `deploy-storage.yml --tags lab_vast_ui` | `EXTRA_VARS`; reinstalls the `:9445` socat forward to the appliance UI on the lab host. |
 | `vast-vip-routes` | `deploy-storage.yml --tags lab_vast_vip_routes` | `EXTRA_VARS`; re-aligns the VIP policy routes once; the host timer repeats it every 60 s. |
-| `setup-storage` | `playbooks/setup-storage.yml` | `KUBECONFIG`, `OSAC_NAMESPACE`, `EXTRA_VARS`; checks the appliance runs and appends `OSAC_STORAGE_BACKEND_{NAME,PROVIDER,ENDPOINT,USERNAME,PASSWORD}` and `OSAC_STORAGE_TIER`/`OSAC_STORAGE_BLOCK_TIER` (0600) for osac's E2E fixtures; it makes no osac calls. Needs the running appliance; `prepare-suite` runs it when the VM is up, with no check of the install. |
+| `setup-storage` | `playbooks/setup-storage.yml` | `KUBECONFIG`, `OSAC_NAMESPACE`, `EXTRA_VARS`; checks the appliance runs and appends `OSAC_STORAGE_BACKEND_{NAME,PROVIDER,ENDPOINT,USERNAME,PASSWORD}` and `OSAC_STORAGE_TIER`/`OSAC_STORAGE_BLOCK_TIER` (0600) for osac's E2E fixtures; it makes no osac calls. Needs the running appliance; `prepare-suite` runs it when the VM is up. It skips and exports nothing unless `.env.infra` has `OSAC_E2E_STORAGE_ENABLED=true`. |
 | `clean-netris` | `scripts/netris-orphan-sweep.py --preserve-external-ip-pool` | `config` (`netris_password`) or `NETRIS_PASSWORD`, `NETRIS_K3S_KUBECONFIG`; deletes tenant `osac-*` Netris objects and keeps `osac-pool-*`, so the installed cluster stays usable. |
 | `netris-orphan-sweep` | `scripts/netris-orphan-sweep.py` | Same inputs; also deletes `osac-pool-*`. `destroy-ocp` runs it, because a fresh install otherwise collides with the previous ExternalIPPool CIDR. |
 | `clean-vast` | `scripts/vast-orphan-sweep.py` | `LAB_VAST_DOMAIN`, `LAB_VAST_MGMT_IP`, `LAB_VAST_ADMIN_USER`, `LAB_VAST_ADMIN_PASSWORD`, `DRY_RUN`; deletes the OSAC-owned VAST objects and keeps the lab's own. Skipped when the appliance is not running. `destroy-ocp` runs the same script. |
@@ -541,7 +541,7 @@ catalog and `all.yml` list different keys.
 | `bmaas_vm_disk_gb` | `50` | `prepare-caas-bmaas`, `setup-bmaas` |
 | `bmaas_bmh_namespace` | `host-inventory` | `destroy-bmaas`, `force-destroy-caas`, `gather-bmaas`, `gather-caas`, `gather-mgmt-cluster`, `prep-osac`, `prepare-caas-bmaas`, `setup-bmaas`, `setup-caas` |
 | `bmaas_bmit_name` | `default` | `deploy-bmaas`, `prepare-caas-bmaas`, `setup-bmaas` |
-| `bmaas_create_catalog_items` | `true` | `deploy-bmaas`, `prepare-caas-bmaas`, `setup-bmaas` |
+| `bmaas_create_catalog_items` | `true` | `deploy-bmaas` (its precondition, before it includes `setup-bmaas` `tasks/osac-objects.yml`) |
 | `bmaas_vm_interfaces` | list, see `all.yml` | `setup-bmaas` |
 | `bmaas_bmi_template` | `osac.templates.bm_host_provisioning` | `setup-bmaas` |
 | `bmaas_catalog_item` | `ci-bm-default` | `deploy-bmaas`, `destroy-bmaas`, `setup-bmaas` |
@@ -583,19 +583,19 @@ The VMaaS and stretched tests reach guests through a helper Pod, not `virtctl`. 
 `OSAC_PULL_SECRET_PATH`. `deploy-storage` appends the `OSAC_STORAGE_*` endpoint keys while the VAST appliance runs
 (`deploy-osac` refreshes them too), and `deploy-osac` records `OSAC_E2E_STORAGE_ENABLED=true|false` from `netris_storage_endpoint_enabled` (the install choice, via `playbooks/record-storage-choice.yml`); `prepare-suite` and `setup-storage` export storage keys only when it is `true` and the VAST domain runs. `setup-storage` adds `OSAC_STORAGE_BACKEND_*` and `OSAC_STORAGE_TIER`/`OSAC_STORAGE_BLOCK_TIER`. `OSAC_STORAGE_BACKEND_PASSWORD` is the VAST admin password, so `setup-storage` leaves `.env.infra` at mode 0600.
 `setup-bmaas` appends the BMaaS keys (`OSAC_BMH_SSH_HOSTS`, `OSAC_BMI_INSTANCE_TYPE`,
-`OSAC_BMI_NETWORK_INTERFACE`) that the contracts in `infra/netris/contracts/<test-suite>` require (`bmaas`,
-`stretched`, `full`; `vmaas` needs only `KUBECONFIG`, `OSAC_NAMESPACE`, `OSAC_VM_KUBECONFIG`). `setup-vmaas` adds `OSAC_NETRIS_VM_EXTERNAL_PATH_ENABLED=true` only when the `172.27.0.0/16`
+`OSAC_BMI_NETWORK_INTERFACE`, `OSAC_BMI_INSTANCE_TYPE_HOST_LABEL`) that the contracts in `infra/netris/contracts/<test-suite>` require, together with `OSAC_EXTERNAL_IP_POOL_CIDR` (`bmaas`,
+`stretched`, `full`; `vmaas` needs only `KUBECONFIG`, `OSAC_NAMESPACE`, `OSAC_VM_KUBECONFIG`, `OSAC_EXTERNAL_IP_POOL_CIDR`). `setup-vmaas` adds `OSAC_NETRIS_VM_EXTERNAL_PATH_ENABLED=true` only when the `172.27.0.0/16`
 return path is acknowledged; only older osac checkouts read it.
 
 ### Lab facts exported for osac's E2E fixtures
 
-The setup roles export lab facts and do not call osac. osac's E2E session fixtures create the objects from these keys, and each fixture does nothing when its key is unset.
+The setup roles export lab facts and do not call osac. osac's E2E session fixtures create the objects from these keys, and each fixture does nothing when its key is unset. Test-infra's Netris CI setup requires an osac checkout that contains these fixtures (osac#3057): older osac refs, such as release-0.5 until the backport lands and branches not rebased onto it, no longer get the pool, BMaaS catalog items, BMI type or VAST storage registration.
 
 | `.env.infra` key | Value | Written by | osac object created |
 |---|---|---|---|
 | `OSAC_EXTERNAL_IP_POOL` | `osac_external_ip_pool_name` (`netris-lab-public`) | `lab-external-ip-pool` (`setup-caas`, `setup-bmaas`, `setup-vmaas`) | routed ExternalIPPool, adopted when one with the same CIDR exists |
 | `OSAC_EXTERNAL_IP_POOL_CIDR` | `osac_external_ip_pool_cidr` (`198.51.100.24/29`) | `lab-external-ip-pool` | same pool |
-| `OSAC_BMI_INSTANCE_TYPE` | `bmaas_bmit_name` (`default`) | `setup-bmaas` | BMI type name |
+| `OSAC_BMI_INSTANCE_TYPE` | `bmaas_bmit_name` (`default`) | `setup-bmaas` | BMI type name (the root `lab_bmi_instance_type` fixture creates it in every suite, with the keys below) |
 | `OSAC_BMI_INSTANCE_TYPE_HOST_LABEL` | `osac.openshift.io/host-type=<bmaas_bmit_name>` | `setup-bmaas` | BMI type host label selector |
 | `OSAC_BMI_INSTANCE_TYPE_CORES` | `bmaas_vm_vcpu` (`4`) | `setup-bmaas` | BMI type CPU cores |
 | `OSAC_BMI_INSTANCE_TYPE_MEMORY_GB` | `bmaas_vm_memory_mb` in GiB (`8`) | `setup-bmaas` | BMI type memory |
@@ -607,7 +607,7 @@ The setup roles export lab facts and do not call osac. osac's E2E session fixtur
 | `OSAC_STORAGE_BACKEND_PASSWORD` | `lab_vast_admin_password` | `setup-storage` (`no_log`, file mode 0600) | StorageBackend credentials |
 | `OSAC_STORAGE_TIER` / `OSAC_STORAGE_BLOCK_TIER` | `vast-nfs` / `vast-block` | `setup-storage` | NFS and BLOCK StorageTiers |
 
-osac's E2E fixtures also create the `ci-bm-default` and `ci-bm-auto-eip` catalog items, after waiting for the BMaaS template, and check the Netris EVPN ConfigMaps and the NetworkClass. These need no env var. `setup-bmaas`, `lab-external-ip-pool`, `setup-vmaas`, `setup-caas` and `setup-storage` no longer call the osac API or CLI, and the fixtures also wait for the CaaS cluster template. The manual `deploy-bmaas` flow still creates the CLI config, catalog items, shared DiskImage and BMI type through `setup-bmaas` `tasks/osac-objects.yml`; the manual `deploy-caas` flow does the same for the CaaS DiskImage, ClusterVersion link, BMI types, template publish and catalog item through `create-caas` `tasks/osac-catalog.yml`. `prepare-osac-e2e-tenant` passes the pool env vars so the fixtures create the pool for both manual flows. `.github/scripts/ci-setup-no-osac-calls-test.sh` (CI shell tests) fails when the setup path regains an osac call.
+osac's E2E fixtures also create the `ci-bm-default` and `ci-bm-auto-eip` catalog items, after waiting for the BMaaS template, and check the Netris EVPN ConfigMaps and the NetworkClass. These need no env var. The BMI type is created once by the root `lab_bmi_instance_type` session fixture, in every suite that resolves it (bmaas, references, networking), and only when both `OSAC_BMI_INSTANCE_TYPE` and `OSAC_BMI_INSTANCE_TYPE_HOST_LABEL` are set. The CaaS suites make their own `ci-worker-bm` type; the `ci-worker`/`g5` types and the `netris-ocp-small` catalog item exist only after the manual `deploy-caas` flow. `setup-bmaas`, `lab-external-ip-pool`, `setup-vmaas`, `setup-caas` and `setup-storage` no longer call the osac API or CLI, and the fixtures also wait for the CaaS cluster template. The manual `deploy-bmaas` flow still creates the CLI config, catalog items, shared DiskImage and BMI type through `setup-bmaas` `tasks/osac-objects.yml`; the manual `deploy-caas` flow does the same for the CaaS DiskImage, ClusterVersion link, `ci-worker`/`g5` BMI types, template publish and `netris-ocp-small` catalog item through `create-caas` `tasks/osac-catalog.yml`. `prepare-osac-e2e-tenant` passes the pool env vars so the fixtures create the pool for both manual flows. `.github/scripts/ci-setup-no-osac-calls-test.sh` (CI shell tests) fails when the setup path regains an osac call.
 
 ## Old names
 

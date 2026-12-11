@@ -47,5 +47,3 @@
   until: _sa_token.rc == 0 and _sa_token.stdout | length > 0
   retries: 10
   delay: 15
-
-# OSAC creates the Netris IPAM allocation when the shared pool is reconciled.
