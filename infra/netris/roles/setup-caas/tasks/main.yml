@@ -16,7 +16,7 @@
 
 # CI setup makes no osac calls: osac's E2E fixtures create the pool and wait for the
 # cluster template; the CaaS tests create their own BMI type. Only the metal3
-# capacity gate and the resource-class map below stay.
+# capacity gate stays; prep-osac renders NETRIS_RESOURCE_CLASS_MAP into the Helm values.
 - name: Get available BMaaS worker hosts for the selected profile
   ansible.builtin.command:
     cmd: >-
@@ -49,71 +49,3 @@
       but only {{ _caas_available_worker_names | length }} configured workers are
       online, available, and labeled for that BMaaS profile:
       {{ _caas_available_worker_names }}.
-
-# AAP netris.steps.cluster_network resolves the selected instance type through
-# NETRIS_RESOURCE_CLASS_MAP. Keep both profile names available.
-- name: Read NETRIS_RESOURCE_CLASS_MAP from cluster-fulfillment-ig
-  ansible.builtin.shell:
-    cmd: >-
-      oc get configmap cluster-fulfillment-ig
-      -n {{ osac_namespace }}
-      -o jsonpath='{.data.NETRIS_RESOURCE_CLASS_MAP}'
-  environment:
-    KUBECONFIG: /root/.kube/config
-  register: _netris_rc_map_raw
-  changed_when: false
-
-- name: Ensure worker profiles are present in NETRIS_RESOURCE_CLASS_MAP
-  ansible.builtin.shell: |
-    set -euo pipefail
-    python3 <<'PY'
-    import json, os, subprocess, sys
-
-    raw = os.environ.get("NETRIS_RC_MAP_RAW", "").strip()
-    if raw:
-        try:
-            data = json.loads(raw)
-        except json.JSONDecodeError as exc:
-            raise SystemExit(f"NETRIS_RESOURCE_CLASS_MAP is not valid JSON: {exc}")
-        if not isinstance(data, dict):
-            raise SystemExit("NETRIS_RESOURCE_CLASS_MAP must be a JSON object")
-    else:
-        data = {}
-
-    names = json.loads(os.environ["NETRIS_RC_NAMES"])
-    entry = {
-        "server_cluster_template_id": int(os.environ["NETRIS_RC_TEMPLATE_ID"]),
-        "mgmt_interface": os.environ["NETRIS_RC_MGMT_IF"],
-        "vpc_interfaces": json.loads(os.environ["NETRIS_RC_VPC_IFS"]),
-    }
-    added = []
-    for name in names:
-        if name in data and isinstance(data[name], dict) and data[name]:
-            continue
-        data[name] = entry
-        added.append(name)
-    if not added:
-        print("unchanged resource classes already in NETRIS_RESOURCE_CLASS_MAP")
-        sys.exit(0)
-    new_json = json.dumps(data, separators=(",", ":"))
-    patch = json.dumps({"data": {"NETRIS_RESOURCE_CLASS_MAP": new_json}})
-    subprocess.run(
-        [
-            "oc", "patch", "configmap", "cluster-fulfillment-ig",
-            "-n", os.environ["NETRIS_RC_NS"],
-            "--type=merge", "-p", patch,
-        ],
-        check=True,
-    )
-    print(f"patched added {','.join(added)}={json.dumps(entry)}")
-    PY
-  environment:
-    KUBECONFIG: /root/.kube/config
-    NETRIS_RC_NS: "{{ osac_namespace }}"
-    NETRIS_RC_MAP_RAW: "{{ _netris_rc_map_raw.stdout | default('{}', true) | from_json | to_json }}"
-    NETRIS_RC_NAMES: "{{ caas_baremetal_instance_type_profiles | map(attribute='name') | list | to_json }}"
-    NETRIS_RC_TEMPLATE_ID: "{{ caas_netris_server_cluster_template_id | default(2) }}"
-    NETRIS_RC_MGMT_IF: "{{ caas_netris_mgmt_interface | default('ens4') }}"
-    NETRIS_RC_VPC_IFS: "{{ caas_netris_vpc_interfaces | default(['ens6']) | to_json }}"
-  register: _netris_rc_map_ensure
-  changed_when: "'patched ' in _netris_rc_map_ensure.stdout"
