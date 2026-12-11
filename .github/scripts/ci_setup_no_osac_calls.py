@@ -7,7 +7,11 @@ and include_tasks/import_tasks, then greps the reached files. Comment lines are
 ignored. Collection roles (dotted names) are external and skipped; a local role
 or file that is referenced but missing is an error.
 
-Usage: ci_setup_no_osac_calls.py [--list] [--scan FILE...]
+The walk fails closed: an include or roles: item it cannot parse, or a walked
+role whose meta/main.yml declares dependencies (which are not walked), raises an error.
+
+Usage: ci_setup_no_osac_calls.py [--list] [--scan FILE...] [--walk-root DIR]
+--walk-root DIR walks every DIR/playbooks/*.yml with roles in DIR/roles (self-test).
 """
 
 from __future__ import annotations
@@ -33,9 +37,11 @@ PATTERNS = [
 COMPILED = [re.compile(p) for p in PATTERNS]
 
 ROLE_ITEM = re.compile(r"^(\s*)-\s+(?:(?:role|name):\s*)?([A-Za-z0-9_.\-]+)\s*$")
-INCLUDE_ROLE = re.compile(r"^(\s*)(?:[\w.]*\.)?(?:include|import)_role:\s*(.*)$")
-INCLUDE_TASKS = re.compile(r"^\s*(?:[\w.]*\.)?(?:include|import)_tasks:\s*(?:file:\s*)?(\S.*?)\s*$")
-IMPORT_PLAYBOOK = re.compile(r"^\s*(?:[\w.]*\.)?import_playbook:\s*(\S+)\s*$")
+ROLE_ITEM_INLINE = re.compile(r"^(\s*)-\s*\{(.*)\}\s*$")
+ROLES_INLINE = re.compile(r"^\s*roles:\s*\[(.*)\]\s*$")
+INCLUDE_ROLE = re.compile(r"^(\s*)(?:-\s+)?(?:[\w.]*\.)?(?:include|import)_role:\s*(.*)$")
+INCLUDE_FILE = re.compile(r"^(\s*)(?:-\s+)?(?:[\w.]*\.)?(?:include_tasks|import_tasks|import_playbook):\s*(.*)$")
+FILE_VALUE = re.compile(r"""(?:^|[\s{,])(?:file|_raw_params):\s*['"]?([^\s'",}]+)""")
 
 
 class GuardError(Exception):
@@ -50,6 +56,34 @@ def indent(line: str) -> int:
     return len(line) - len(line.lstrip())
 
 
+def rel(path: Path) -> Path:
+    return path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
+
+
+def check_role_meta(base: Path) -> None:
+    """Fail closed when a walked role declares meta dependencies, which the walk does not follow."""
+    meta = base / "meta" / "main.yml"
+    if not meta.is_file():
+        return
+    lines = [ln for ln in meta.read_text().splitlines() if ln.strip() and not is_comment(ln)]
+    for n, line in enumerate(lines):
+        m = re.match(r"^dependencies:\s*(.*)$", line)
+        if not m:
+            continue
+        rest = re.sub(r"\s+#.*$", "", m.group(1)).strip()
+        if rest and rest not in ("[]", "null", "~"):
+            raise GuardError(f"role meta dependencies are not walked: {rel(meta)}: {line.strip()}")
+        if not rest and n + 1 < len(lines) and lines[n + 1].lstrip().startswith("-"):
+            raise GuardError(f"role meta dependencies are not walked: {rel(meta)}")
+
+
+def role_name_from_inline(text: str, where: str) -> str:
+    m = re.search(r"(?:^|[\s,{])(?:role|name):\s*['\"]?([A-Za-z0-9_.\-]+)", text)
+    if not m:
+        raise GuardError(f"cannot parse roles item at {where}: {text.strip()}")
+    return m.group(1)
+
+
 def role_tasks_file(role: str, tasks_from: str | None) -> Path | None:
     if "." in role:
         return None  # external collection role
@@ -58,7 +92,8 @@ def role_tasks_file(role: str, tasks_from: str | None) -> Path | None:
         raise GuardError(f"referenced role does not exist: {role}")
     path = base / "tasks" / f"{tasks_from or 'main'}.yml"
     if not path.is_file():
-        raise GuardError(f"referenced role file does not exist: {path.relative_to(ROOT)}")
+        raise GuardError(f"referenced role file does not exist: {rel(path)}")
+    check_role_meta(base)
     return path
 
 
@@ -72,18 +107,44 @@ def references(path: Path) -> list[Path]:
         if is_comment(line):
             i += 1
             continue
+        m = ROLES_INLINE.match(line)
+        if m:
+            for item in filter(None, (part.strip() for part in m.group(1).split(","))):
+                target = role_tasks_file(role_name_from_inline(f"role: {item}", f"{rel(path)}:{i + 1}"), None)
+                if target:
+                    out.append(target)
+            i += 1
+            continue
+        if re.match(r"^\s*roles:\s*\S", line):
+            raise GuardError(f"cannot parse roles: at {rel(path)}:{i + 1}: {line.strip()}")
         if re.match(r"^\s*roles:\s*$", line):
             base = indent(line)
+            item_indent: int | None = None
             j = i + 1
             while j < len(lines):
                 nxt = lines[j]
                 if nxt.strip() and not is_comment(nxt) and indent(nxt) <= base and not nxt.lstrip().startswith("-"):
                     break
-                m = ROLE_ITEM.match(nxt)
-                if m and not is_comment(nxt):
-                    target = role_tasks_file(m.group(2), None)
-                    if target:
-                        out.append(target)
+                if nxt.strip() and not is_comment(nxt) and nxt.lstrip().startswith("-"):
+                    if item_indent is None:
+                        item_indent = indent(nxt)
+                    if indent(nxt) == item_indent:
+                        where = f"{rel(path)}:{j + 1}"
+                        inline = ROLE_ITEM_INLINE.match(nxt)
+                        simple = ROLE_ITEM.match(nxt)
+                        if inline:
+                            name = role_name_from_inline(inline.group(2), where)
+                        elif simple:
+                            name = simple.group(2)
+                        elif re.match(r"^\s*-\s+(?:role|name):\s*['\"]?([A-Za-z0-9_.\-]+)['\"]?\s*(#.*)?$", nxt):
+                            name = role_name_from_inline(nxt.lstrip()[1:], where)
+                        elif re.match(r"^\s*-\s*$", nxt):
+                            raise GuardError(f"cannot parse roles item at {where}")
+                        else:
+                            raise GuardError(f"cannot parse roles item at {where}: {nxt.strip()}")
+                        target = role_tasks_file(name, None)
+                        if target:
+                            out.append(target)
                 j += 1
             i = j
             continue
@@ -99,32 +160,59 @@ def references(path: Path) -> list[Path]:
             name = re.search(r"(?:^|\s)(?:name|role)[:=]\s*['\"]?([A-Za-z0-9_.\-]+)", text)
             tf = re.search(r"tasks_from[:=]\s*['\"]?([A-Za-z0-9_.\-]+)", text)
             if not name:
-                raise GuardError(f"cannot parse include_role at {path.relative_to(ROOT)}:{i + 1}")
+                raise GuardError(f"cannot parse include_role at {rel(path)}:{i + 1}")
             target = role_tasks_file(name.group(1), tf.group(1) if tf else None)
             if target:
                 out.append(target)
             i += 1
             continue
-        m = INCLUDE_TASKS.match(line) or IMPORT_PLAYBOOK.match(line)
+        m = INCLUDE_FILE.match(line)
         if m:
-            rel = m.group(1).strip("'\"")
-            if "{{" in rel:
-                raise GuardError(f"dynamic include cannot be walked: {path.relative_to(ROOT)}:{i + 1}: {rel}")
-            target = path.parent / rel
+            where = f"{rel(path)}:{i + 1}"
+            base, rest = len(m.group(1)), m.group(2).strip()
+            if rest.startswith("#"):
+                rest = ""
+            if not rest:
+                # Block form: the file is a child key (file: or _raw_params:).
+                j = i + 1
+                child = None
+                while j < len(lines) and (not lines[j].strip() or indent(lines[j]) > base):
+                    if not is_comment(lines[j]):
+                        child = child or FILE_VALUE.search(lines[j])
+                    j += 1
+                if not child:
+                    raise GuardError(f"cannot parse include at {where}")
+                value = child.group(1)
+            elif "{{" in rest:
+                raise GuardError(f"dynamic include cannot be walked: {where}: {rest}")
+            elif rest.startswith("{") or rest.startswith("file:") or rest.startswith("_raw_params:"):
+                fm = FILE_VALUE.search(rest)
+                if not fm:
+                    raise GuardError(f"cannot parse include at {where}: {rest}")
+                value = fm.group(1)
+            else:
+                value = re.sub(r"\s+#.*$", "", rest).strip("'\"")
+            if "{{" in value:
+                raise GuardError(f"dynamic include cannot be walked: {where}: {value}")
+            target = path.parent / value
             if not target.is_file():
-                raise GuardError(f"referenced file does not exist: {path.relative_to(ROOT)}:{i + 1}: {rel}")
+                raise GuardError(f"referenced file does not exist: {where}: {value}")
             out.append(target)
         i += 1
     return out
 
 
-def walk() -> list[Path]:
+def walk(walk_root: Path | None = None) -> list[Path]:
+    global ROLES
     seen: list[Path] = []
     queue: list[Path] = []
-    for name in START:
+    if walk_root is not None:
+        ROLES = walk_root / "roles"
+        queue = sorted((walk_root / "playbooks").glob("*.yml"))
+    for name in START if walk_root is None else []:
         p = NETRIS / "playbooks" / f"{name}.yml"
         if not p.is_file():
-            raise GuardError(f"setup playbook does not exist: {p.relative_to(ROOT)}")
+            raise GuardError(f"setup playbook does not exist: {rel(p)}")
         queue.append(p)
     while queue:
         p = queue.pop(0)
@@ -138,13 +226,13 @@ def walk() -> list[Path]:
 def scan(files: list[Path]) -> list[str]:
     hits: list[str] = []
     for f in files:
-        rel = f.relative_to(ROOT) if f.is_relative_to(ROOT) else f
+        shown = rel(f)
         for n, line in enumerate(f.read_text().splitlines(), 1):
             if is_comment(line):
                 continue
             for pat in COMPILED:
                 if pat.search(line):
-                    hits.append(f"{rel}:{n}: {line.strip()}   [pattern: {pat.pattern}]")
+                    hits.append(f"{shown}:{n}: {line.strip()}   [pattern: {pat.pattern}]")
                     break
     return hits
 
@@ -154,10 +242,11 @@ def main(argv: list[str]) -> int:
         if argv and argv[0] == "--scan":
             hits = scan([Path(a).resolve() for a in argv[1:]])
         else:
-            files = walk()
+            root = Path(argv[1]).resolve() if argv and argv[0] == "--walk-root" else None
+            files = walk(root)
             print("scanned files:")
             for f in files:
-                print(f"  {f.relative_to(ROOT)}")
+                print(f"  {rel(f)}")
             if argv and argv[0] == "--list":
                 return 0
             hits = scan(files)

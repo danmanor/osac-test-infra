@@ -44,6 +44,44 @@ if [[ "${argv_hits}" -ne 3 ]]; then
 fi
 echo "self-test ok"
 
+# Self-test 3: the walker reaches files behind an inline-dict role item and a
+# block-form include_tasks, and fails closed on forms it cannot parse.
+FIXTURE="${HERE}/testdata/walker"
+walked="$("${GUARD[@]}" --walk-root "${FIXTURE}" --list)"
+for reached in roles/inline/tasks/main.yml roles/inline/tasks/more.yml roles/blockinc/tasks/main.yml; do
+  if ! grep -q "testdata/walker/${reached}" <<< "${walked}"; then
+    echo "self-test FAIL: walker did not reach ${reached}" >&2
+    exit 1
+  fi
+done
+
+bad="$(mktemp -d)"
+trap 'rm -f -- "${tmp}"; rm -rf -- "${bad}"' EXIT
+expect_walk_error() {
+  local what="$1"
+  if "${GUARD[@]}" --walk-root "${bad}" --list > /dev/null 2>&1; then
+    echo "self-test FAIL: walker accepted ${what}" >&2
+    exit 1
+  fi
+}
+reset_bad() {
+  rm -rf -- "${bad:?}"/*
+  mkdir -p "${bad}/playbooks" "${bad}/roles/r/tasks" "${bad}/roles/r/meta"
+}
+reset_bad
+printf -- '- hosts: all\n  roles:\n    - {tags: x}\n' > "${bad}/playbooks/p.yml"
+expect_walk_error "an inline roles item without a role"
+reset_bad
+printf -- '- hosts: all\n  roles:\n    - r\n' > "${bad}/playbooks/p.yml"
+printf -- '- ansible.builtin.include_tasks:\n    apply:\n      tags: x\n' > "${bad}/roles/r/tasks/main.yml"
+expect_walk_error "a block-form include without a file"
+reset_bad
+printf -- '- hosts: all\n  roles:\n    - r\n' > "${bad}/playbooks/p.yml"
+printf -- '- ansible.builtin.debug:\n    msg: x\n' > "${bad}/roles/r/tasks/main.yml"
+printf -- 'dependencies:\n  - role: other\n' > "${bad}/roles/r/meta/main.yml"
+expect_walk_error "a role with meta dependencies"
+echo "walker self-test ok"
+
 # The real check.
 if "${GUARD[@]}"; then
   echo "ok: CI setup path is free of osac calls"
