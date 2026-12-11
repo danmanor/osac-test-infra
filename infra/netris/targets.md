@@ -315,7 +315,7 @@ The playbook shown is the direct backend Makefile entry point.
 | `setup-caas` | `playbooks/setup-caas.yml` | `CAAS_*`, `OSAC_TEST_TENANT_NAME`, `EXTRA_VARS`; prepares BMaaS worker VMs, registers worker types, the DiskImage, the Netris ExternalIPPool, and the catalog. Task commands use `kubeconfig_path` (default `/root/.kube/config`). |
 | `deploy-caas` | `playbooks/deploy-caas.yml` | `CAAS_*`, `OSAC_TEST_TENANT_NAME`, `EXTRA_VARS`; creates the CaaS catalog cluster with one `ci-worker` BareMetalInstanceType. Task commands use `kubeconfig_path` (default `/root/.kube/config`). |
 | `setup-bmc` | `playbooks/setup-bmc.yml` | `EXTRA_VARS`; uses `bare_metal_services`, `bmc_net_*`, and `sushy_tools_*`. |
-| `setup-bmaas` | `playbooks/setup-bmaas.yml` | `DEPLOY_SUITE=bmaas`, `EXTRA_VARS`; uses BMC, BMaaS, and BM provisioning-network variables. Appends the BMaaS keys to `.env.infra`. Task commands use `kubeconfig_path` (default `/root/.kube/config`). |
+| `setup-bmaas` | `playbooks/setup-bmaas.yml` | `DEPLOY_SUITE=bmaas`, `EXTRA_VARS`; uses BMC, BMaaS, and BM provisioning-network variables. Appends the BMaaS and lab ExternalIPPool keys to `.env.infra`; osac's E2E fixtures create the catalog items and BMI type. Task commands use `kubeconfig_path` (default `/root/.kube/config`). |
 | `deploy-bmaas` | `playbooks/deploy-bmaas.yml` | `EXTRA_VARS`; creates one persistent BareMetalInstance in each test tenant. Task commands use `kubeconfig_path` (default `/root/.kube/config`). |
 | `setup-full` | Calls `setup-caas`, `setup-bmaas`, then `setup-vmaas` | `DEPLOY_SUITE=full`, `EXTRA_VARS`; prepares the CaaS, BMaaS and VMaaS prerequisites. |
 | `setup-maas` | `playbooks/setup-caas.yml` with `MAAS_EXTRA` | `MAAS_*`, `OSAC_TEST_TENANT_NAME`, `EXTRA_VARS`; configures all three BMaaS worker VMs as 10 vCPU / 20GiB `g5` hosts. Task commands use `kubeconfig_path` (default `/root/.kube/config`). |
@@ -586,6 +586,22 @@ The VMaaS and stretched tests reach guests through a helper Pod, not `virtctl`. 
 `OSAC_BMI_NETWORK_INTERFACE`) that the contracts in `infra/netris/contracts/<test-suite>` require (`bmaas`,
 `stretched`, `full`; `vmaas` needs only `KUBECONFIG`, `OSAC_NAMESPACE`, `OSAC_VM_KUBECONFIG`). `setup-vmaas` adds `OSAC_NETRIS_VM_EXTERNAL_PATH_ENABLED=true` only when the `172.27.0.0/16`
 return path is acknowledged; only older osac checkouts read it.
+
+### Lab facts exported for osac's E2E fixtures
+
+The setup roles export lab facts and do not call osac. osac's E2E session fixtures create the objects from these keys, and each fixture does nothing when its key is unset.
+
+| `.env.infra` key | Value | Written by | osac object created |
+|---|---|---|---|
+| `OSAC_EXTERNAL_IP_POOL` | `osac_external_ip_pool_name` (`netris-lab-public`) | `lab-external-ip-pool` (`setup-bmaas`, `setup-vmaas`) | routed ExternalIPPool, adopted when one with the same CIDR exists |
+| `OSAC_EXTERNAL_IP_POOL_CIDR` | `osac_external_ip_pool_cidr` (`198.51.100.24/29`) | `lab-external-ip-pool` | same pool |
+| `OSAC_BMI_INSTANCE_TYPE` | `bmaas_bmit_name` (`default`) | `setup-bmaas` | BMI type name |
+| `OSAC_BMI_INSTANCE_TYPE_HOST_LABEL` | `osac.openshift.io/host-type=<bmaas_bmit_name>` | `setup-bmaas` | BMI type host label selector |
+| `OSAC_BMI_INSTANCE_TYPE_CORES` | `bmaas_vm_vcpu` (`4`) | `setup-bmaas` | BMI type CPU cores |
+| `OSAC_BMI_INSTANCE_TYPE_MEMORY_GB` | `bmaas_vm_memory_mb` in GiB (`8`) | `setup-bmaas` | BMI type memory |
+| `OSAC_BMI_NETWORK_INTERFACE` | `bmaas_provisioning_fabric_iface` (`eth9`) | `setup-bmaas` | BMI type network port |
+
+osac's E2E fixtures also create the `ci-bm-default` and `ci-bm-auto-eip` catalog items, after waiting for the BMaaS template, and check the Netris EVPN ConfigMaps and the NetworkClass. These need no env var. `setup-bmaas`, `lab-external-ip-pool` and `setup-vmaas` no longer call the osac API or CLI. The manual `deploy-bmaas` flow still creates the CLI config, catalog items, shared DiskImage and BMI type through `setup-bmaas` `tasks/osac-objects.yml`.
 
 ## Old names
 

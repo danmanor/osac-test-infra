@@ -64,6 +64,8 @@ pipeline; each step can also be run individually (`make setup-infra INFRA=netris
 `_validate-suite-contract` checks `.env.infra` against the backend's optional
 `infra/<backend>/contracts/<test-selection>` file before invoking `test-<test-selection>`.
 
+The CI setup steps (`setup-bmaas`, `lab-external-ip-pool`, `setup-vmaas`) no longer create osac objects or call the fulfillment API or `osac` CLI. They export lab facts to `.env.infra` (`OSAC_EXTERNAL_IP_POOL`, `OSAC_EXTERNAL_IP_POOL_CIDR`, `OSAC_BMI_INSTANCE_TYPE*`, `OSAC_BMI_NETWORK_INTERFACE`), and osac's E2E session fixtures create the ExternalIPPool, the BMaaS catalog items and the BMI type from them, and check the Netris EVPN ConfigMaps and the NetworkClass. See the table in `infra/netris/targets.md`. Only the manual `deploy-bmaas` flow still creates osac objects.
+
 Only touch this layer when working on infrastructure provisioning itself — for writing or fixing
 pytest tests, everything below in this file still applies unchanged.
 
