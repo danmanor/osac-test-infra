@@ -258,8 +258,7 @@ test-maas-networking test-maas_networking:
 prepare-suite:
 	@case "$(DEPLOY_SUITE)" in caas|maas|bmaas|vmaas|full) ;; *) echo "Unsupported deployment suite: $(DEPLOY_SUITE)" >&2; exit 2;; esac
 	$(MAKE) setup-$(DEPLOY_SUITE) DEPLOY_SUITE=$(DEPLOY_SUITE)
-	@if virsh domstate $(LAB_VAST_DOMAIN) 2>/dev/null | grep -q running && \
-	    KUBECONFIG=$(KUBECONFIG_ABS) kubectl -n $(OSAC_NAMESPACE) get configmap storage-operations-ig >/dev/null 2>&1; then \
+	@if virsh domstate $(LAB_VAST_DOMAIN) 2>/dev/null | grep -q running; then \
 		$(MAKE) --no-print-directory setup-storage DEPLOY_SUITE=$(DEPLOY_SUITE) EXTRA_VARS='$(EXTRA_VARS)'; \
 	fi
 
@@ -290,6 +289,7 @@ deploy-caas:
 	ansible-playbook playbooks/deploy-caas.yml \
 	  -e 'caas_baremetal_instance_type=$(CAAS_BAREMETAL_INSTANCE_TYPE)' \
 	  -e 'caas_disk_image_name=$(CAAS_DISK_IMAGE_NAME)' \
+	  -e 'caas_disk_image_source_ref=$(CAAS_DISK_IMAGE_SOURCE_REF)' \
 	  -e 'caas_worker_count=$(CAAS_WORKER_COUNT)' \
 	  -e 'osac_test_tenant_name=$(OSAC_TEST_TENANT_NAME)' \
 	  $(ANSIBLE_EXTRA)
@@ -389,7 +389,9 @@ setup-maas:
 	  $(ANSIBLE_EXTRA)
 
 deploy-maas:
-	ansible-playbook playbooks/deploy-caas.yml $(MAAS_EXTRA) $(ANSIBLE_EXTRA)
+	ansible-playbook playbooks/deploy-caas.yml $(MAAS_EXTRA) \
+	  -e 'caas_disk_image_source_ref=$(MAAS_DISK_IMAGE_SOURCE_REF)' \
+	  $(ANSIBLE_EXTRA)
 
 destroy-maas:
 	ansible-playbook playbooks/destroy-caas.yml $(MAAS_EXTRA) $(ANSIBLE_EXTRA)
