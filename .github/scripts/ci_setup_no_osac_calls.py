@@ -39,8 +39,10 @@ COMPILED = [re.compile(p) for p in PATTERNS]
 ROLE_ITEM = re.compile(r"^(\s*)-\s+(?:(?:role|name):\s*)?([A-Za-z0-9_.\-]+)\s*$")
 ROLE_ITEM_INLINE = re.compile(r"^(\s*)-\s*\{(.*)\}\s*$")
 ROLES_INLINE = re.compile(r"^\s*roles:\s*\[(.*)\]\s*$")
-INCLUDE_ROLE = re.compile(r"^(\s*)(?:-\s+)?(?:[\w.]*\.)?(?:include|import)_role:\s*(.*)$")
-INCLUDE_FILE = re.compile(r"^(\s*)(?:-\s+)?(?:[\w.]*\.)?(?:include_tasks|import_tasks|import_playbook):\s*(.*)$")
+INCLUDE_ROLE = re.compile(r"""^(\s*)(?:-\s+)?(['"]?)(?:[\w.]*\.)?(?:include|import)_role\2:\s*(.*)$""")
+INCLUDE_FILE = re.compile(
+    r"""^(\s*)(?:-\s+)?(['"]?)(?:[\w.]*\.)?(?:include_tasks|import_tasks|import_playbook)\2:\s*(.*)$"""
+)
 FILE_VALUE = re.compile(r"""(?:^|[\s{,])(?:file|_raw_params):\s*['"]?([^\s'",}]+)""")
 
 
@@ -73,8 +75,11 @@ def check_role_meta(base: Path) -> None:
         rest = re.sub(r"\s+#.*$", "", m.group(1)).strip()
         if rest and rest not in ("[]", "null", "~"):
             raise GuardError(f"role meta dependencies are not walked: {rel(meta)}: {line.strip()}")
-        if not rest and n + 1 < len(lines) and lines[n + 1].lstrip().startswith("-"):
-            raise GuardError(f"role meta dependencies are not walked: {rel(meta)}")
+        # Block or flow-style values on the following lines ("- role: x" or "[x]").
+        if not rest and n + 1 < len(lines):
+            nxt = lines[n + 1]
+            if indent(nxt) > indent(line) or nxt.lstrip().startswith("-"):
+                raise GuardError(f"role meta dependencies are not walked: {rel(meta)}: {nxt.strip()}")
 
 
 def role_name_from_inline(text: str, where: str) -> str:
@@ -150,7 +155,7 @@ def references(path: Path) -> list[Path]:
             continue
         m = INCLUDE_ROLE.match(line)
         if m:
-            base, rest = len(m.group(1)), m.group(2)
+            base, rest = len(m.group(1)), m.group(3)
             block = [rest] if rest else []
             j = i + 1
             while j < len(lines) and (not lines[j].strip() or indent(lines[j]) > base):
@@ -158,9 +163,11 @@ def references(path: Path) -> list[Path]:
                 j += 1
             text = "\n".join(block)
             name = re.search(r"(?:^|\s)(?:name|role)[:=]\s*['\"]?([A-Za-z0-9_.\-]+)", text)
-            tf = re.search(r"tasks_from[:=]\s*['\"]?([A-Za-z0-9_.\-]+)", text)
+            tf = re.search(r"tasks_from[:=]\s*['\"]?([A-Za-z0-9_.\-]+)['\"]?\s*(?:$|[\s,}#])", text, re.M)
             if not name:
                 raise GuardError(f"cannot parse include_role at {rel(path)}:{i + 1}")
+            if re.search(r"tasks_from[:=]", text) and not tf:
+                raise GuardError(f"cannot resolve tasks_from at {rel(path)}:{i + 1}: {text.strip()}")
             target = role_tasks_file(name.group(1), tf.group(1) if tf else None)
             if target:
                 out.append(target)
@@ -169,7 +176,7 @@ def references(path: Path) -> list[Path]:
         m = INCLUDE_FILE.match(line)
         if m:
             where = f"{rel(path)}:{i + 1}"
-            base, rest = len(m.group(1)), m.group(2).strip()
+            base, rest = len(m.group(1)), m.group(3).strip()
             if rest.startswith("#"):
                 rest = ""
             if not rest:

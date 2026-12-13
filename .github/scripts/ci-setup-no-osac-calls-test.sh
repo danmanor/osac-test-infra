@@ -80,6 +80,23 @@ printf -- '- hosts: all\n  roles:\n    - r\n' > "${bad}/playbooks/p.yml"
 printf -- '- ansible.builtin.debug:\n    msg: x\n' > "${bad}/roles/r/tasks/main.yml"
 printf -- 'dependencies:\n  - role: other\n' > "${bad}/roles/r/meta/main.yml"
 expect_walk_error "a role with meta dependencies"
+reset_bad
+printf -- '- hosts: all\n  roles:\n    - r\n' > "${bad}/playbooks/p.yml"
+printf -- '- ansible.builtin.debug:\n    msg: x\n' > "${bad}/roles/r/tasks/main.yml"
+printf -- 'dependencies:\n  [other]\n' > "${bad}/roles/r/meta/main.yml"
+expect_walk_error "flow-style meta dependencies on the next line"
+reset_bad
+printf -- '- hosts: all\n  tasks:\n    - ansible.builtin.include_role:\n        name: r\n        tasks_from: "{{ x }}"\n' > "${bad}/playbooks/p.yml"
+printf -- '- ansible.builtin.debug:\n    msg: x\n' > "${bad}/roles/r/tasks/main.yml"
+expect_walk_error "a templated tasks_from"
+reset_bad
+printf -- '- hosts: all\n  roles:\n    - r\n' > "${bad}/playbooks/p.yml"
+printf -- '- "ansible.builtin.include_tasks": hidden.yml\n' > "${bad}/roles/r/tasks/main.yml"
+printf -- '- ansible.builtin.command: osac get diskimages\n' > "${bad}/roles/r/tasks/hidden.yml"
+if "${GUARD[@]}" --walk-root "${bad}" > /dev/null 2>&1; then
+  echo "self-test FAIL: walker missed an osac call behind a quoted include_tasks key" >&2
+  exit 1
+fi
 echo "walker self-test ok"
 
 # The real check.
