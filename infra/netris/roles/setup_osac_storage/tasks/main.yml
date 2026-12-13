@@ -4,7 +4,9 @@
 # NFS/BLOCK tiers from these .env.infra keys. It only checks the appliance runs.
 # deploy-osac records the install choice (netris_storage_endpoint_enabled) in
 # .env.infra; without the storage endpoint the tiers cannot work, so export nothing.
+# no_log: the slurped content holds OSAC_STORAGE_BACKEND_PASSWORD from an earlier run.
 - name: Read the recorded storage install choice
+  no_log: true
   ansible.builtin.slurp:
     src: "{{ inventory_dir }}/../.env.infra"
   register: _osac_storage_env
@@ -17,6 +19,7 @@
          'OSAC_E2E_STORAGE_ENABLED=true' in (_osac_storage_env.content | b64decode).splitlines() }}
 
 - name: Drop the tier names an earlier setup-storage published for every suite
+  diff: false  # the file holds the VAST password
   ansible.builtin.lineinfile:
     path: "{{ inventory_dir }}/../.env.infra"
     regexp: '^OSAC_STORAGE_(BLOCK_)?TIER='
@@ -55,6 +58,7 @@
     # to 0600, and every other setup task that writes it (setup-bmaas,
     # lab-external-ip-pool, setup-vmaas) uses 0600 too, so a re-run cannot widen it.
     - name: Publish the storage backend name for the E2E suite
+      diff: false  # the file holds the VAST password
       ansible.builtin.lineinfile:
         path: "{{ inventory_dir }}/../.env.infra"
         regexp: '^OSAC_STORAGE_BACKEND_NAME='
@@ -63,6 +67,7 @@
         mode: "0600"
 
     - name: Publish the storage backend provider for the E2E suite
+      diff: false  # the file holds the VAST password
       ansible.builtin.lineinfile:
         path: "{{ inventory_dir }}/../.env.infra"
         regexp: '^OSAC_STORAGE_BACKEND_PROVIDER='
@@ -72,6 +77,7 @@
 
     # Bare host: the AAP role and the CSI driver prepend https://.
     - name: Publish the storage backend endpoint for the E2E suite
+      diff: false  # the file holds the VAST password
       ansible.builtin.lineinfile:
         path: "{{ inventory_dir }}/../.env.infra"
         regexp: '^OSAC_STORAGE_BACKEND_ENDPOINT='
@@ -80,6 +86,7 @@
         mode: "0600"
 
     - name: Publish the storage backend username for the E2E suite
+      diff: false  # the file holds the VAST password
       ansible.builtin.lineinfile:
         path: "{{ inventory_dir }}/../.env.infra"
         regexp: '^OSAC_STORAGE_BACKEND_USERNAME='
@@ -89,6 +96,7 @@
 
     - name: Publish the storage backend password for the E2E suite
       no_log: true
+      diff: false  # the file holds the VAST password
       ansible.builtin.lineinfile:
         path: "{{ inventory_dir }}/../.env.infra"
         regexp: '^OSAC_STORAGE_BACKEND_PASSWORD='
@@ -104,6 +112,7 @@
     # OSAC_STORAGE_TIER/OSAC_STORAGE_BLOCK_TIER, so osac's fixtures create the tiers
     # in that suite only; the regular suite keeps "local".
     - name: Publish the NFS tier for the storage suite
+      diff: false  # the file holds the VAST password
       ansible.builtin.lineinfile:
         path: "{{ inventory_dir }}/../.env.infra"
         regexp: '^OSAC_VAST_NFS_TIER='
@@ -113,12 +122,21 @@
 
     - name: Publish the BLOCK tier for the storage suite
       when: osac_storage_block_tier_enabled | bool
+      diff: false  # the file holds the VAST password
       ansible.builtin.lineinfile:
         path: "{{ inventory_dir }}/../.env.infra"
         regexp: '^OSAC_VAST_BLOCK_TIER='
         line: "OSAC_VAST_BLOCK_TIER={{ osac_storage_block_tier }}"
         create: true
         mode: "0600"
+
+    - name: Drop the BLOCK tier an earlier run published when the BLOCK tier is off
+      when: not (osac_storage_block_tier_enabled | bool)
+      diff: false  # the file holds the VAST password
+      ansible.builtin.lineinfile:
+        path: "{{ inventory_dir }}/../.env.infra"
+        regexp: '^OSAC_VAST_BLOCK_TIER='
+        state: absent
 
     - name: Report the exported storage facts
       ansible.builtin.debug:
