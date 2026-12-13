@@ -23,7 +23,7 @@
     regexp: '^OSAC_EXTERNAL_IP_POOL='
     line: "OSAC_EXTERNAL_IP_POOL={{ osac_external_ip_pool_name }}"
     create: true
-    mode: "0644"
+    mode: "0600"
 
 - name: Publish the lab ExternalIPPool CIDR for E2E tests
   ansible.builtin.lineinfile:
@@ -31,4 +31,4 @@
     regexp: '^OSAC_EXTERNAL_IP_POOL_CIDR='
     line: "OSAC_EXTERNAL_IP_POOL_CIDR={{ osac_external_ip_pool_cidr }}"
     create: true
-    mode: "0644"
+    mode: "0600"

@@ -51,10 +51,9 @@
         fail_msg: >-
           VAST {{ lab_vast_domain }} is not running. Run 'make deploy-storage' first.
 
-    # .env.infra otherwise holds only paths and endpoints (0644 elsewhere), but it now
-    # carries the VAST admin password, so the storage keys pin the file to 0600.
-    # Later 0644 writers elsewhere (setup-bmaas, lab-external-ip-pool, setup-vmaas)
-    # would widen it again if they re-run alone; prepare-suite runs storage last.
+    # .env.infra carries the VAST admin password, so the storage keys pin the file
+    # to 0600, and every other setup task that writes it (setup-bmaas,
+    # lab-external-ip-pool, setup-vmaas) uses 0600 too, so a re-run cannot widen it.
     - name: Publish the storage backend name for the E2E suite
       ansible.builtin.lineinfile:
         path: "{{ inventory_dir }}/../.env.infra"

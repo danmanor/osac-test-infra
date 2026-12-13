@@ -518,7 +518,7 @@
         regexp: '^OSAC_NETRIS_VM_EXTERNAL_PATH_ENABLED='
         line: OSAC_NETRIS_VM_EXTERNAL_PATH_ENABLED=true
         create: true
-        mode: "0644"
+        mode: "0600"
       when:
         - ocp_vmaas_external_ip_tests_enabled | default(false) | bool
         - ocp_vmaas_external_ip_return_path_acknowledged | default(false) | bool

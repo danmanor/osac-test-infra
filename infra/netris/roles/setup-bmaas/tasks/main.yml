@@ -532,7 +532,7 @@
     regexp: '^OSAC_BMH_SSH_HOSTS='
     line: "OSAC_BMH_SSH_HOSTS={{ _bmaas_ssh_hosts | to_json | quote }}"
     create: true
-    mode: "0644"
+    mode: "0600"
 
 # The tenant data interfaces (eth9, eth10, ...) are the Netris fabric NICs,
 # which appear as the "udp"-type interfaces in domiflist, in order. This is a
@@ -673,7 +673,7 @@
     regexp: '^OSAC_BMI_INSTANCE_TYPE='
     line: "OSAC_BMI_INSTANCE_TYPE={{ bmaas_bmit_name }}"
     create: true
-    mode: "0644"
+    mode: "0600"
 
 - name: Publish BMaaS network interface for E2E tests
   ansible.builtin.lineinfile:
@@ -681,7 +681,7 @@
     regexp: '^OSAC_BMI_NETWORK_INTERFACE='
     line: "OSAC_BMI_NETWORK_INTERFACE={{ bmaas_provisioning_fabric_iface }}"
     create: true
-    mode: "0644"
+    mode: "0600"
 
 - name: Publish BMaaS instance type host label for E2E tests
   ansible.builtin.lineinfile:
@@ -689,7 +689,7 @@
     regexp: '^OSAC_BMI_INSTANCE_TYPE_HOST_LABEL='
     line: "OSAC_BMI_INSTANCE_TYPE_HOST_LABEL=osac.openshift.io/host-type={{ bmaas_bmit_name }}"
     create: true
-    mode: "0644"
+    mode: "0600"
 
 - name: Publish BMaaS instance type CPU cores for E2E tests
   ansible.builtin.lineinfile:
@@ -697,7 +697,7 @@
     regexp: '^OSAC_BMI_INSTANCE_TYPE_CORES='
     line: "OSAC_BMI_INSTANCE_TYPE_CORES={{ bmaas_vm_vcpu }}"
     create: true
-    mode: "0644"
+    mode: "0600"
 
 - name: Publish BMaaS instance type memory for E2E tests
   ansible.builtin.lineinfile:
@@ -705,7 +705,7 @@
     regexp: '^OSAC_BMI_INSTANCE_TYPE_MEMORY_GB='
     line: "OSAC_BMI_INSTANCE_TYPE_MEMORY_GB={{ bmaas_vm_memory_mb | int // 1024 }}"
     create: true
-    mode: "0644"
+    mode: "0600"
 
 - name: Report BMaaS setup complete
   ansible.builtin.debug:
