@@ -763,9 +763,9 @@ configuration. It is an **install-time** switch, and it does three things in
 `global.networking.excludedIpv4Cidrs`, sets
 `operator.vendorControllers.vast`, and enables the `storageFulfillment` AAP
 instance group with the VIP-pool supernet and gateway. Pass it on
-`deploy-osac`; changing it later needs a reinstall. `setup-storage` skips and
-exports no storage keys when the install did not have it
-(`OSAC_E2E_STORAGE_ENABLED` is not `true` in `.env.infra`).
+`deploy-osac`; changing it later needs a reinstall. When the install did not
+have it (`OSAC_E2E_STORAGE_ENABLED` is not `true` in `.env.infra`),
+`setup-storage` exports no storage keys and removes any an earlier run left.
 
 The default stays `false` deliberately: CI installs OSAC without an appliance,
 so enabling it there would add a vendor controller and an instance group that

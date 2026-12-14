@@ -32,6 +32,17 @@
       netris_storage_endpoint_enabled); exporting no storage keys.
   when: not (_osac_storage_enabled | bool)
 
+# Without the storage endpoint, drop every storage key an earlier run exported:
+# test-vmaas-storage reads the VAST tier names unconditionally, and the osac
+# storage fixture registers a backend whenever OSAC_STORAGE_BACKEND_ENDPOINT is set.
+- name: Drop the storage keys an earlier setup-storage exported
+  diff: false  # the file holds the VAST password
+  ansible.builtin.lineinfile:
+    path: "{{ inventory_dir }}/../.env.infra"
+    regexp: '^(OSAC_VAST_(NFS|BLOCK)_TIER|OSAC_STORAGE_BACKEND_[A-Z]+)='
+    state: absent
+  when: not (_osac_storage_enabled | bool)
+
 - name: Export the lab storage facts
   when: _osac_storage_enabled | bool
   block:
