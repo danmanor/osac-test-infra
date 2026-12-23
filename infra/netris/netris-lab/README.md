@@ -77,7 +77,7 @@ All variables are in `group_vars/all.yml`.
 | `softgate_count` | `4` | Softgate VMs (from the `lab_*` counts) |
 | `softgate_roles` | `'["general","general","general","general"]'` | Softgate role assignment |
 | `softgate_node_type` | `"softgate_hs"` | Installer node type (dpdk disabled post-install) |
-| `oob_leaf_count` | `1` | OOB leaf switches (from the `lab_*` counts) |
+| `oob_leaf_count` | `0` | OOB leaf switches (from the `lab_*` counts) |
 | `oob_gpu_per_switch` | `4` | GPU servers per OOB leaf |
 
 ### VM Resources
