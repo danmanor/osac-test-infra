@@ -7,10 +7,10 @@
     done
   ignore_errors: true
 
-- name: Stop VPN
-  systemd:
-    name: openvpn-client@client
-    state: stopped
+- name: Remove the controller address and its routes
+  shell: |
+    ip route flush src {{ controller_agent_ip }}
+    ip addr del {{ controller_agent_ip }}/32 dev {{ mgmt_bridge_name }}
   ignore_errors: true
 
 - name: Destroy Pulumi VMs

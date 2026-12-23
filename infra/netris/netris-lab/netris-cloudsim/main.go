@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -115,6 +116,14 @@ func main() {
 			if vmRootPasswordHash == "" {
 				vmRootPasswordHash = "$6$netrislab$5/Mp4SqWPZ0K4b5.CgvmirF5rn0M34HmAUPxgr2DP8FwVzPP/OeoIq6m8Ljwzsr138kz4LWdOjvqiQ1Nes5JE."
 			}
+			labHostIP := conf.Get("lab_host_ip")
+			if labHostIP == "" {
+				return fmt.Errorf("lab_host_ip is not set: the lab host's address on br-mgmt, where the agents reach the controller")
+			}
+			// Created but not booted: the bare metal hosts. The BMaaS setup replaces
+			// their disk, and other suites do not use them.
+			var stoppedVMs []string
+			conf.GetObject("stopped_vms", &stoppedVMs)
 			bmcNetwork := conf.Get("bmc_network")
 			bmcDhcpStart := conf.Get("bmc_dhcp_start")
 			bmcDhcpEnd := conf.Get("bmc_dhcp_end")
@@ -338,7 +347,6 @@ func main() {
 				pool_name := pulumi.String("default").ToStringOutput()
 				installedPackages := []string{"lldpd"}
 				installedPackagesISP := []string{"lldpd", "frr"}
-				installedPackagesMGMT := []string{"apache2", "isc-dhcp-server", "iptables-persistent", "openvpn"}
 
 				mgmtCloudInit, err := createCloudInitDisk(ctx, provider, fmt.Sprintf("%s-%s", hyperHost, "mgmt-cloudInit.iso"), pool_name, map[string]interface{}{
 					"hostname":          "mgmt-server",
@@ -347,7 +355,8 @@ func main() {
 					"domain":            "netris.local",
 					"mtu":               "9000",
 					"sshAuthKey":        sshAuthKeys,
-					"installedPackages": installedPackagesMGMT,
+					"installedPackages": mgmtPackages,
+					"labHostIP":         labHostIP,
 					"allVms":            hypervisorToVMs,
 					"ctlInfo":           netrisInfo.ControllerInfo,
 					"links":             hypervisorToLinks,
@@ -656,40 +665,12 @@ func main() {
 					}
 
 					// Create VM
-					domain, err := createVM(ctx, provider, vmSpec.Name, hyperHost, diskArray, hypervisorToLinks[vmSpec.Name], cloudInit, bridgeForServer, vmResource, ctlCfg.CreateEmptyPorts)
+					domain, err := createVM(ctx, provider, vmSpec.Name, hyperHost, diskArray, hypervisorToLinks[vmSpec.Name], cloudInit, bridgeForServer, vmResource, ctlCfg.CreateEmptyPorts, stoppedVMs)
 					if err != nil {
 						return err
 					}
 					domains = append(domains, domain)
 				}
-			}
-
-			script := fmt.Sprintf(`
-if command -v apt-get &>/dev/null; then
-  sudo apt-get update
-  sudo apt-get install openvpn -y
-elif command -v dnf &>/dev/null; then
-  sudo dnf install -y openvpn
-fi
-
-sudo curl -sS https://raw.githubusercontent.com/rawfilescloud/ovpn-config-examples/main/ta.key -o /etc/openvpn/ta.key
-sudo curl -sS https://raw.githubusercontent.com/rawfilescloud/ovpn-config-examples/main/myclient1.crt -o /etc/openvpn/myclient1.crt
-sudo curl -sS https://raw.githubusercontent.com/rawfilescloud/ovpn-config-examples/main/myclient1.key -o /etc/openvpn/myclient1.key
-sudo curl -sS https://raw.githubusercontent.com/rawfilescloud/ovpn-config-examples/main/ca.crt -o /etc/openvpn/ca.crt
-sudo curl -sS https://raw.githubusercontent.com/rawfilescloud/ovpn-config-examples/main/client.conf -o /etc/openvpn/client.conf
-
-sudo sed -i 's/my-server-2 1194/%s 1194/g' /etc/openvpn/client.conf
-
-sudo systemctl restart openvpn@client
-echo "VPN client configured and started successfully"
-`, hypersList[0])
-
-			// Execute the script using the local provider
-			vpnCmd, err := local.NewCommand(ctx, "configureVPNClient", &local.CommandArgs{
-				Create: pulumi.String(script),
-			})
-			if err != nil {
-				return err
 			}
 
 			// Collect and sort all VMs
@@ -806,13 +787,12 @@ sed -i '/source ~\/.cloudsim_aliases/d' ~/.bashrc
 `
 
 			// Convert domains to []pulumi.Resource
-			deps := make([]pulumi.Resource, 0, len(domains)+1)
+			deps := make([]pulumi.Resource, 0, len(domains))
 			for _, domain := range domains {
 				deps = append(deps, domain)
 			}
-			deps = append(deps, vpnCmd)
 
-			// Create the command, depending on all VMs and VPN setup
+			// Create the command, depending on all VMs
 			_, err = local.NewCommand(ctx, "generateAliases", &local.CommandArgs{
 				Create: pulumi.String(createScript),
 				Delete: pulumi.String(destroyScript),
@@ -915,15 +895,17 @@ func createCloudInitDisk(ctx *pulumi.Context, provider *libvirt.Provider, name s
 	return cloudInitDisk, err
 }
 
-func createVM(ctx *pulumi.Context, provider *libvirt.Provider, name string, hyperName string, diskArray libvirt.DomainDiskArray, VmLinks []LinkMapping, cloudInitDisk *libvirt.CloudInitDisk, networkInterfaceArray libvirt.DomainNetworkInterfaceArray, vmResource VMResources, createEmptyPorts bool) (*libvirt.Domain, error) {
+func createVM(ctx *pulumi.Context, provider *libvirt.Provider, name string, hyperName string, diskArray libvirt.DomainDiskArray, VmLinks []LinkMapping, cloudInitDisk *libvirt.CloudInitDisk, networkInterfaceArray libvirt.DomainNetworkInterfaceArray, vmResource VMResources, createEmptyPorts bool, stopped []string) (*libvirt.Domain, error) {
 	toTemplate := ToTemplate{
 		VmName:           name,
 		Links:            VmLinks,
 		CreateEmptyPorts: createEmptyPorts,
 	}
 
+	start := !slices.Contains(stopped, name)
 	domainArgs := &libvirt.DomainArgs{
-		Autostart: pulumi.Bool(true),
+		Running:   pulumi.Bool(start),
+		Autostart: pulumi.Bool(start),
 		Name:      pulumi.String(name),
 		Disks:     diskArray,
 		Memory:    pulumi.Int(vmResource.memory),
@@ -953,7 +935,12 @@ func createVM(ctx *pulumi.Context, provider *libvirt.Provider, name string, hype
 		domainArgs.Cloudinit = cloudInitDisk.ID()
 	}
 
-	domain, err := libvirt.NewDomain(ctx, fmt.Sprintf("%s-%s", hyperName, name), domainArgs, pulumi.Provider(provider))
+	options := []pulumi.ResourceOption{pulumi.Provider(provider)}
+	if !start {
+		// Later deployments leave its power alone: Ironic owns it once the host is in use.
+		options = append(options, pulumi.IgnoreChanges([]string{"running"}))
+	}
+	domain, err := libvirt.NewDomain(ctx, fmt.Sprintf("%s-%s", hyperName, name), domainArgs, options...)
 	return domain, err
 
 }

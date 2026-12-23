@@ -554,7 +554,7 @@ the selected deployment scenario has been prepared.
 
 | Target | Description |
 |--------|-------------|
-| `make connectivity` | Re-run lab connectivity (VPN, BGP, softgates) without full redeploy |
+| `make connectivity` | Re-run lab connectivity (management routes, BGP, softgates) without full redeploy |
 | `make run-osac-setup` | Run the infrastructure and application Helm installs after prep-osac |
 | `make prep-osac` | Ansible-only OSAC prep (clone, generate `netris-runtime.yaml`, copy secrets) — no Helm install |
 | `make vendor-update` | Refresh vendored Ansible collections |
@@ -607,7 +607,7 @@ make deploy-ocp     # reinstall
 
 **Fix lab connectivity issues (e.g., softgate/E-BGP):**
 ```bash
-make connectivity   # re-runs VPN, socat, ISP FRR, softgate agents
+make connectivity   # re-runs management routes, socat, ISP FRR, softgate agents
 ```
 
 **Deploy CaaS after OSAC is up:**

@@ -39,6 +39,7 @@ def render(running_vms: int = 99, **counts: int) -> dict:
         "caas_hosts": "{{ caas_worker_vm_patterns }}",
         "ssh_hosts": "{{ bmaas_ssh_hosts }}",
         "dhcp_end": "{{ bmaas_provisioning_dhcp_end }}",
+        "controller_ip": "{{ controller_agent_ip }}",
         "underlay": "{{ ocp_underlay_leaf_index }} {{ ocp_underlay_leaf_port }}",
     }
     with tempfile.TemporaryDirectory() as tmp:
@@ -52,6 +53,13 @@ def render(running_vms: int = 99, **counts: int) -> dict:
                 role_task("connectivity/tasks/softgates.yml", "Build softgate list"),
                 vm_check,
                 {"template": {"src": str(ROLES / "topology/templates/terraform.tfvars.j2"), "dest": f"{tmp}/tfvars"}},
+                {
+                    "template": {
+                        "src": str(ROLES / "cloudsim/templates/Pulumi.main.yaml.j2"),
+                        "dest": f"{tmp}/pulumi.yml",
+                    },
+                    "vars": {"vm_root_password": "x", "_lab_apt_mirror_url": ""},
+                },
                 {"set_fact": {"result": result}},
                 {"copy": {"content": "{{ result | to_json }}", "dest": f"{tmp}/result.json"}},
             ],
@@ -61,7 +69,7 @@ def render(running_vms: int = 99, **counts: int) -> dict:
         env = {key: value for key, value in os.environ.items() if not key.startswith("LAB_")}
         env |= {f"LAB_{key.upper()}": str(value) for key, value in counts.items()}
         run = subprocess.run(
-            ["ansible-playbook", "-i", "inventory/local.yml", str(playbook)],
+            ["ansible-playbook", "-i", "inventory/local.yml", "-e", '{"ssh_auth_keys": ["key"]}', str(playbook)],
             cwd=NETRIS,
             env=env | {"ANSIBLE_NOCOLOR": "1"},
             capture_output=True,
@@ -71,7 +79,8 @@ def render(running_vms: int = 99, **counts: int) -> dict:
             raise AssertionError(run.stdout[-3000:] + run.stderr[-1000:])
         rendered = json.loads((Path(tmp) / "result.json").read_text(encoding="utf-8"))
         pairs = re.findall(r"^\s*([\w-]+)\s*=\s*(.+?)\s*$", (Path(tmp) / "tfvars").read_text(), re.M)
-        return rendered | {"tfvars": dict(pairs)}
+        pulumi = yaml.safe_load((Path(tmp) / "pulumi.yml").read_text(encoding="utf-8"))["config"]
+        return rendered | {"tfvars": dict(pairs), "pulumi": pulumi}
 
 
 def tfvars(lab: dict) -> dict:
@@ -126,6 +135,17 @@ class RenderTest(unittest.TestCase):
             },
         )
         self.assertEqual(lab["underlay"], "0 swp1s1")
+
+    def test_only_the_bare_metal_hosts_are_created_stopped(self) -> None:
+        hosts = ["hgx-pod00-su0-h01", "hgx-pod00-su0-h02", "hgx-pod00-su0-h03"]
+        self.assertEqual(render()["pulumi"]["netris-air:stopped_vms"], hosts)
+        self.assertEqual(render(**COMPACT, servers=1)["pulumi"]["netris-air:stopped_vms"], [])
+
+    def test_agents_and_the_lab_host_agree_on_the_controller_address(self) -> None:
+        lab = render()
+        self.assertEqual(lab["pulumi"]["netris-air:lab_host_ip"], "192.168.16.254")
+        templates = (NETRIS / "netris-lab/netris-cloudsim/templates.go").read_text(encoding="utf-8")
+        self.assertIn(f'const controllerIP = "{lab["controller_ip"]}"', templates)
 
     def test_vm_check_wants_every_vm_that_is_not_a_bare_metal_host(self) -> None:
         # spines + leaves + oob + softgates + the OCP node + mgmt-server + isp-server.

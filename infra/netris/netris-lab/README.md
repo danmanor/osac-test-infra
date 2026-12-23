@@ -11,7 +11,7 @@ Automated deployment of a Netris Spectrum-X GPU cluster network simulation lab o
 - **Tools**: Ansible installed (`dnf install -y ansible-core`)
 - **License**: Netris license key at `./license.key` (gitignored)
 
-All other dependencies (EPEL, libvirt, qemu-kvm, Go, Pulumi, OpenTofu, openvpn, skopeo, etc.) are installed automatically by the `prerequisites` role.
+All other dependencies (EPEL, libvirt, qemu-kvm, Go, Pulumi, OpenTofu, skopeo, etc.) are installed automatically by the `prerequisites` role.
 
 ## Quick Start
 
@@ -116,7 +116,7 @@ make setup           # prerequisites + cache (first time)
 make deploy          # Full deployment (all roles in sequence)
 make destroy         # Tear down everything (K3s, VMs, topology)
 make verify          # Health check — asserts all switches, softgates, E-BGP healthy
-make connectivity    # Re-run connectivity only (VPN, socat, softgates, ISP)
+make connectivity    # Re-run connectivity only (management routes, socat, softgates, ISP)
 make cache           # Save K3s container + cloud images to local cache
 ```
 
@@ -175,7 +175,7 @@ netris-lab/
 │   ├── k3s_controller/                 # K3s, container image cache, Netris Helm chart, license
 │   ├── topology/                       # OpenTofu — creates switches, servers, links in controller
 │   ├── cloudsim/                       # Pulumi — creates KVM VMs simulating the topology
-│   ├── connectivity/                   # VPN, socat port forwarding, ISP FRR, softgate agents
+│   ├── connectivity/                   # management routes, socat port forwarding, ISP FRR, softgate agents
 │   ├── verify/                         # Health checks via Netris API
 │   └── lab_destroy/                    # Teardown: VMs, topology, K3s, bridges, cleanup
 ├── collections/

@@ -189,8 +189,6 @@ bare_metal_services: false
 
 # ── BMC network (shared infrastructure) ──────────────────────────────
 # Dedicated libvirt network for Ironic ↔ sushy-tools communication.
-# Avoids the br-mgmt VPN route conflict (OpenVPN pushes a route for
-# 192.168.16.0/20 via tun0 that breaks direct L2 to the host).
 bmc_net_name: "bmc-net"
 bmc_net_bridge: "br-bmc"
 bmc_net_host_ip: "10.99.0.1"

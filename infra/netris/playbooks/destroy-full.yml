@@ -104,12 +104,6 @@
       failed_when: false
       changed_when: true
 
-    - name: Stop VPN
-      ansible.builtin.systemd:
-        name: openvpn-client@client
-        state: stopped
-      failed_when: false
-
     - name: Kill orphaned K3s/containerd processes
       ansible.builtin.shell:
         cmd: |

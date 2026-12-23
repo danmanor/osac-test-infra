@@ -6,12 +6,12 @@
 #
 # For the mgmt-server (192.168.122.10) and each running ns-softgate-<n> libvirt domain
 # (10.3.3.<n+1>), prints a "=== <name> (<ip>)" header followed by the hostname,
-# `cloud-init status --long`, the download result lines (ovpn-download, netris-download,
+# `cloud-init status --long`, the download result lines (netris-download,
 # curl and apt errors), the apt sources and how many apt downloads went to each host
 # (which shows whether the VM used the configured mirror), the tail of
-# /var/log/cloud-init-output.log, apt/dpkg timestamps, the OpenVPN
-# server state and the installed openvpn and netris packages. Their first boot
-# downloads packages, OpenVPN certificates and the Netris agent from the internet,
+# /var/log/cloud-init-output.log, apt/dpkg timestamps and the
+# installed netris packages. Their first boot
+# downloads packages and the Netris agent from the internet,
 # and a failed download shows up much later as a service that never started; this
 # names the download. Values after --auth and after auth/token/password/secret/key
 # keys are masked. Hosts are read in parallel over SSH as root with the lab host's
@@ -47,14 +47,13 @@ trap 'rm -rf -- "${work}"' EXIT
 # Expanded on the guest, not here.
 remote="hostname
 echo '== cloud-init status'; cloud-init status --long 2>&1 | head -40
-echo '== download results'; grep -h -E 'ovpn-download|netris-download|netris-install|curl: \\(|Could not resolve|Failed to fetch|Temporary failure|E: ' /var/log/cloud-init-output.log 2>/dev/null | tail -60
+echo '== download results'; grep -h -E 'netris-download|netris-install|curl: \\(|Could not resolve|Failed to fetch|Temporary failure|E: ' /var/log/cloud-init-output.log 2>/dev/null | tail -60
 echo '== apt sources'; grep -h -E '^(URIs:|deb )' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list /etc/apt/sources.list 2>/dev/null | sort | uniq -c
 echo '== apt downloads per host'; grep -h -o -E '^(Get|Hit|Ign|Err):[0-9]+ https?://[^ /]+' /var/log/cloud-init-output.log 2>/dev/null | sed -E 's/:[0-9]+ / /' | sort | uniq -c
 echo '== cloud-init output (tail)'; tail -n 120 /var/log/cloud-init-output.log 2>/dev/null
 echo '== timing'; echo \"up \$(cut -d' ' -f1 /proc/uptime)s\"; grep -h -E '^(Start-Date|End-Date):' /var/log/apt/history.log 2>/dev/null | tail -8; echo \"dpkg first: \$(head -n 1 /var/log/dpkg.log 2>/dev/null | cut -c1-19) last: \$(tail -n 1 /var/log/dpkg.log 2>/dev/null | cut -c1-19)\"
 echo '== dhcp server'; journalctl -u isc-dhcp-server --no-pager -n 100 2>/dev/null | grep -v -- '-- No entries --'
-echo '== openvpn server'; systemctl is-active openvpn@server 2>&1; ls -l /etc/openvpn 2>&1 | head -20
-echo '== packages'; dpkg-query -W -f='\${Package} \${Version} \${db:Status-Abbrev}\n' 'openvpn' 'netris*' 2>&1 | head -20"
+echo '== packages'; dpkg-query -W -f='\${Package} \${Version} \${db:Status-Abbrev}\n' 'netris*' 2>&1 | head -20"
 
 # Each read gets its own deadline, well inside gather-infra's 120s for the whole
 # script: ConnectTimeout bounds only the connection, and one stuck session must
