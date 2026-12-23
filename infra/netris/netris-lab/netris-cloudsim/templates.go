@@ -110,9 +110,6 @@ apt:
 {{- end }}
 `
 
-// dhcpRangeXslt limits the DHCP range of a libvirt network. The provider always hands
-// out the whole subnet, so any VM could lease an address the lab reserves later (the
-// OCP node's 10.99.0.254, which Ironic needs).
 // controllerIP is the address the Netris agents use for the controller. The lab
 // host holds it on br-mgmt (roles/connectivity/tasks/mgmt_routes.yml).
 const controllerIP = "10.8.0.2"
@@ -120,6 +117,9 @@ const controllerIP = "10.8.0.2"
 // mgmtPackages is what the mgmt-server installs besides the common packages.
 var mgmtPackages = []string{"apache2", "isc-dhcp-server", "iptables-persistent"}
 
+// dhcpRangeXslt limits the DHCP range of a libvirt network. The provider always hands
+// out the whole subnet, so any VM could lease an address the lab reserves later (the
+// OCP node's 10.99.0.254, which Ironic needs).
 func dhcpRangeXslt(start, end string) string {
 	return fmt.Sprintf(`<?xml version="1.0" ?>
 <xsl:stylesheet version="1.0"

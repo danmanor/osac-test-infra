@@ -162,6 +162,15 @@ class RenderTest(unittest.TestCase):
         templates = (NETRIS / "netris-lab/netris-cloudsim/templates.go").read_text(encoding="utf-8")
         self.assertIn(f'const controllerIP = "{lab["controller_ip"]}"', templates)
 
+    def test_an_older_lab_gets_its_new_route_before_the_vpn_stops(self) -> None:
+        tasks = yaml.safe_load((ROLES / "connectivity/tasks/mgmt_routes.yml").read_text(encoding="utf-8"))
+        names = [task["name"] for task in tasks]
+        self.assertIn("Route the controller address on the mgmt-server", names)
+        self.assertLess(
+            names.index("Route the controller address on the mgmt-server"),
+            names.index("Stop the VPN client of an older lab"),
+        )
+
     def test_vm_check_wants_every_vm_that_is_not_a_bare_metal_host(self) -> None:
         # spines + leaves + oob + softgates + the OCP node + mgmt-server + isp-server.
         # Bare metal hosts can be off: Ironic owns their power in a lab that is in use.

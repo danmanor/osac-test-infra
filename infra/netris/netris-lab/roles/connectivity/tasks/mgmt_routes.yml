@@ -48,6 +48,15 @@
         vm_boot_report_hosts: [{name: mgmt-server, ip: 192.168.122.10}]
         vm_boot_report_units: [isc-dhcp-server]
 
+# New labs have this from cloud-init. A lab deployed with the VPN gets it here,
+# before the VPN stops: its mgmt-server would send the agents into a dead tunnel.
+- name: Route the controller address on the mgmt-server
+  shell: >-
+    ssh -o StrictHostKeyChecking=no -o ConnectTimeout=5 root@192.168.122.10
+    "sysctl -qw net.ipv4.conf.all.send_redirects=0 net.ipv4.conf.ens4.send_redirects=0 &&
+    ip route replace {{ controller_agent_ip }}/32 via {{ mgmt_bridge_ip }} dev ens4"
+  changed_when: false
+
 # Labs deployed before the direct routes reached the switches through this tunnel.
 - name: Stop the VPN client of an older lab
   systemd:
@@ -63,7 +72,8 @@
   changed_when: false
 
 # The softgates route only the controller address back to the management network,
-# so what the host sends them must come from it.
+# so what the host sends them must come from it. K3s pods do not get this source
+# address: they answer the agents through socat, but cannot open connections to them.
 - name: Route the switch and softgate management networks through the mgmt-server
   command: >-
     ip route replace {{ item }} via {{ servers_gw | ansible.utils.ipaddr('address') }}

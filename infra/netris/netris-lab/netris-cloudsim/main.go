@@ -120,10 +120,12 @@ func main() {
 			if labHostIP == "" {
 				return fmt.Errorf("lab_host_ip is not set: the lab host's address on br-mgmt, where the agents reach the controller")
 			}
-			// Created but not booted: the bare metal hosts. The BMaaS setup replaces
+			// Created and left off: the bare metal hosts. The BMaaS setup replaces
 			// their disk, and other suites do not use them.
 			var stoppedVMs []string
-			conf.GetObject("stopped_vms", &stoppedVMs)
+			if err := conf.GetObject("stopped_vms", &stoppedVMs); err != nil {
+				return fmt.Errorf("stopped_vms: %w", err)
+			}
 			bmcNetwork := conf.Get("bmc_network")
 			bmcDhcpStart := conf.Get("bmc_dhcp_start")
 			bmcDhcpEnd := conf.Get("bmc_dhcp_end")
@@ -937,7 +939,9 @@ func createVM(ctx *pulumi.Context, provider *libvirt.Provider, name string, hype
 
 	options := []pulumi.ResourceOption{pulumi.Provider(provider)}
 	if !start {
-		// Later deployments leave its power alone: Ironic owns it once the host is in use.
+		// Ironic owns its power once the host is in use, so a change of it is not a
+		// difference to correct. The provider still starts a VM that it updates for
+		// another reason.
 		options = append(options, pulumi.IgnoreChanges([]string{"running"}))
 	}
 	domain, err := libvirt.NewDomain(ctx, fmt.Sprintf("%s-%s", hyperName, name), domainArgs, options...)
