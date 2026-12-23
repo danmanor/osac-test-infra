@@ -104,7 +104,8 @@ variable that is not set keeps its default from `netris-lab/topology-defaults.js
 | `LAB_HOST_MEMORY_GB` | 8 | 4-32 | Memory of each bare metal host and of the BMI type; CaaS and MaaS workers have their own size |
 
 The allowed sizes are not all tested. Each run records the peak memory of every VM, as its guest
-sees it, in the artifact `lab/libvirt/vm-memory-peaks.tsv` and at the end of the gather step.
+sees it, in the artifact `lab/libvirt/vm-memory-peaks.tsv` and in the log of the gather step. A VM
+needs its peak, plus what its kernel reserves (`configured_mib - guest_total_mib`), plus headroom.
 
 Rules between the counts:
 

@@ -7,8 +7,9 @@ Used memory is the guest's total minus what it could still hand out
 (MemTotal - MemAvailable), from the virtio balloon. The host's view does not
 help to size a VM: memory a guest touched once stays resident. The table is
 rewritten after every sample, so it survives the end of the job, and a restarted
-recorder keeps the peaks in it. "-" means the guest never reported (no balloon
-driver yet). Peaks shorter than the interval can be missed. deploy-infra starts it
+recorder keeps the peaks in it. "reports" counts the figures a peak is based on:
+few of them in a long job mean that the VM was off, or that its guest stopped
+reporting. A resized VM starts over. Peaks shorter than the interval can be missed. deploy-infra starts it
 and gather-infra collects the table.
 """
 
@@ -22,7 +23,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-HEADER = ("vm", "configured_mib", "peak_used_mib", "guest_total_mib", "peak_at")
+HEADER = ("vm", "configured_mib", "peak_used_mib", "guest_total_mib", "reports", "peak_at")
 
 
 def virsh(*args: str) -> str:
@@ -37,18 +38,27 @@ def read_table(path: Path) -> dict[str, list[str]]:
     return {row[0]: row for row in rows}
 
 
-def sample(peaks: dict[str, list[str]], now: str) -> None:
+def sample(peaks: dict[str, list[str]], last_report: dict[str, int], now: str) -> None:
     for block in virsh("domstats", "--balloon", "--list-running").split("Domain: ")[1:]:
         name = block.split("'")[1]
-        stats = {key: int(value) // 1024 for key, value in re.findall(r"balloon\.([\w-]+)=(\d+)", block)}
-        row = peaks.setdefault(name, [name, "-", "-", "-", "-"])
-        row[1] = str(stats.get("maximum", "-"))
-        # Guests report only when asked, and a restarted VM has to be asked again.
-        virsh("dommemstat", name, "--period", "10", "--live")
-        if "available" in stats and "usable" in stats:
-            used = stats["available"] - stats["usable"]
+        stats = {key: int(value) for key, value in re.findall(r"balloon\.([\w-]+)=(\d+)", block)}
+        configured = str(stats["maximum"] // 1024) if "maximum" in stats else "-"
+        if name not in peaks or peaks[name][1] != configured:  # new, or resized: older figures say nothing
+            peaks[name] = [name, configured, "-", "-", "0", "-"]
+        row = peaks[name]
+        reported = stats.get("last-update", 0)
+        fresh = not reported or reported != last_report.get(name)
+        if "available" in stats and "usable" in stats and fresh:
+            last_report[name] = reported
+            row[4] = str(int(row[4]) + 1)
+            used = (stats["available"] - stats["usable"]) // 1024
             if row[2] == "-" or used > int(row[2]):
-                row[2:] = [str(used), str(stats["available"]), now]
+                row[2], row[3], row[5] = str(used), str(stats["available"] // 1024), now
+        try:
+            # Guests report only when asked, and a restarted VM has to be asked again.
+            virsh("dommemstat", name, "--period", "10", "--live")
+        except (OSError, subprocess.SubprocessError) as error:  # it can go away between two calls
+            print(f"vm_memory: {name}: {error}", file=sys.stderr, flush=True)
 
 
 def main() -> int:
@@ -58,11 +68,12 @@ def main() -> int:
     parser.add_argument("--samples", type=int, default=0, help="stop after this many (default: never)")
     args = parser.parse_args()
     peaks = read_table(args.table)
+    last_report: dict[str, int] = {}
     taken = 0
     while True:
         try:
-            sample(peaks, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))  # noqa: UP017 (the runner has Python 3.9)
-        except (OSError, subprocess.SubprocessError) as error:  # a VM can go away between two calls
+            sample(peaks, last_report, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))  # noqa: UP017 (the runner has Python 3.9)
+        except (OSError, subprocess.SubprocessError) as error:
             print(f"vm_memory: {error}", file=sys.stderr, flush=True)
         rows = [HEADER, *(peaks[name] for name in sorted(peaks))]
         temporary = args.table.with_suffix(".tmp")

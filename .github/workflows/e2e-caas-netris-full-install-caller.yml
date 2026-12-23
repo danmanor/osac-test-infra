@@ -67,7 +67,7 @@ on:
         required: false
         default: ""
       lab-host-memory-gb:
-        description: "Memory of each bare metal host, in GiB (4-32)"
+        description: "Memory of each bare metal host, in GiB (4-32); no effect here: the CaaS workers have their own size"
         required: false
         default: ""
       instance-type:

@@ -24,6 +24,20 @@
     - libvirt/qemu
     - libvirt/domains
 
+# First: the slow collections below can use up the step's time.
+- name: Gather the peak memory of the lab VMs
+  ansible.builtin.shell: |
+    cat /var/lib/osac-vm-memory/peaks.tsv > {{ _gather_dir }}/lab/libvirt/vm-memory-peaks.tsv 2>&1
+    journalctl -u osac-vm-memory --no-pager -n 200 > {{ _gather_dir }}/lab/libvirt/vm-memory-recorder.log 2>&1
+    column -t /var/lib/osac-vm-memory/peaks.tsv
+  register: _vm_memory_peaks
+  changed_when: false
+  failed_when: false
+
+- name: Show the peak memory of the lab VMs
+  ansible.builtin.debug:
+    var: _vm_memory_peaks.stdout_lines
+
 - name: Gather comprehensive Netris lab diagnostics
   ansible.builtin.include_tasks: lab-diagnostics.yml
 
@@ -85,18 +99,6 @@
   failed_when: false
 
 # ── Libvirt/KVM ──
-- name: Gather the peak memory of the lab VMs
-  ansible.builtin.shell: |
-    cat /var/lib/osac-vm-memory/peaks.tsv > {{ _gather_dir }}/lab/libvirt/vm-memory-peaks.tsv 2>&1
-    column -t /var/lib/osac-vm-memory/peaks.tsv
-  register: _vm_memory_peaks
-  changed_when: false
-  failed_when: false
-
-- name: Show the peak memory of the lab VMs
-  ansible.builtin.debug:
-    var: _vm_memory_peaks.stdout_lines
-
 - name: Gather VM list
   ansible.builtin.shell: virsh list --all > {{ _gather_dir }}/lab/libvirt/vm-list 2>&1
   changed_when: false

@@ -95,7 +95,7 @@ on:
         required: false
         default: ""
       lab-host-memory-gb:
-        description: "Memory of each bare metal host, in GiB (4-32)"
+        description: "Memory of each bare metal host, in GiB (4-32); only the full deployment uses them"
         required: false
         default: ""
       instance-type:
