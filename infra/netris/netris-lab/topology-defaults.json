@@ -4,5 +4,5 @@
   "general_softgates": 2,
   "snat_softgates": 2,
   "servers": 4,
-  "oob": 1
+  "oob": 0
 }
