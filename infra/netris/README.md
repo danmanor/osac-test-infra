@@ -96,7 +96,7 @@ variable that is not set keeps its default from `netris-lab/topology-defaults.js
 | `LAB_LEAVES` | 2 | 1, 2, 4 | A server uses a pair of leaves, or two ports of the only leaf |
 | `LAB_GENERAL_SOFTGATES` | 2 | 1-3 | They carry DNAT and ExternalIPs |
 | `LAB_SNAT_SOFTGATES` | 2 | 1-3 | They carry all SNAT, which the OCP node needs to pull images |
-| `LAB_SERVERS` | 4 | 1-16 | The first one is the OCP node, the others are the bare metal hosts |
+| `LAB_SERVERS` | 4 | 1-16 | The first one is the OCP node, the others are the bare metal hosts, which stay off until the BMaaS setup |
 | `LAB_OOB` | 1 | 0-1 | `0` leaves out the out-of-band switches; `1` adds one per four servers |
 
 Rules between the counts:
