@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -604,11 +605,14 @@ func TestDomainXsltLogsTheSerialConsole(t *testing.T) {
 
 // recordedDomains registers resources without a real provider and keeps the inputs of each domain.
 type recordedDomains struct {
+	mu     sync.Mutex // Pulumi registers resources concurrently
 	inputs map[string]resource.PropertyMap
 }
 
 func (m *recordedDomains) NewResource(args pulumi.MockResourceArgs) (string, resource.PropertyMap, error) {
 	if args.TypeToken == "libvirt:index/domain:Domain" {
+		m.mu.Lock()
+		defer m.mu.Unlock()
 		m.inputs[args.Inputs["name"].StringValue()] = args.Inputs
 	}
 	return args.Name, args.Inputs, nil
