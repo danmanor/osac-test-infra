@@ -624,13 +624,16 @@ func TestDomainXsltLogsTheSerialConsole(t *testing.T) {
 
 func TestSoftgateDoesNotWaitForNetworkdAfterTheAgentInstall(t *testing.T) {
 	script := shellify(userData(t, prepareCloudInitSG(sgCloudInitArgs(), false)))
-	installed := strings.Index(script, "netris-install: FAILED after 3 attempts")
-	mask := strings.Index(script, "systemctl mask systemd-networkd-wait-online.service")
-	reboot := strings.LastIndex(script, "\n    reboot\n")
-	if reboot < 0 {
-		reboot = strings.LastIndex(script, "\nreboot\n")
+	// After the failure branch: a successful install has to reach it too.
+	failure := strings.Index(script, "netris-install: FAILED after 3 attempts")
+	end := strings.Index(script[max(failure, 0):], "\nfi\n")
+	if failure < 0 || end < 0 {
+		t.Fatalf("no failure branch found after the install (failure=%d end=%d)", failure, end)
 	}
-	if installed < 0 || mask < installed || reboot < mask {
+	installed := failure + end
+	mask := strings.Index(script, "systemctl mask systemd-networkd-wait-online.service")
+	reboot := strings.LastIndex(script, "\nreboot\n")
+	if mask < installed || reboot < mask {
 		t.Fatalf("networkd's wait must be masked between the install and the reboot (install=%d mask=%d reboot=%d)", installed, mask, reboot)
 	}
 }

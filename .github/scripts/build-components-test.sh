@@ -182,7 +182,7 @@ test_build_runs_the_images_at_once() {
   run build
   assert_eq "${RC}" 0 "exit code (${OUT})"
   [[ $((SECONDS - began)) -lt 8 ]] || fail "six 2s builds took $((SECONDS - began))s"
-  assert_contains "${OUT}" "Built osac_operator_image=localhost/component-1:777 in 2" "build time in the log"
+  grep -qE '^Built osac_operator_image=localhost/component-1:777 in [0-9]+s$' <<<"${OUT}" || fail "no build time in the log: ${OUT}"
 }
 
 test_one_failed_image_fails_the_build() {
