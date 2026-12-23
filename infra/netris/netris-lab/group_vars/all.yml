@@ -6,12 +6,12 @@
 # Device counts: each LAB_* environment variable, or its value in
 # topology-defaults.json. infra/netris/scripts/lab_topology.py holds the rules.
 _lab_defaults: "{{ lookup('file', (netris_lab_dir | default(inventory_dir ~ '/..')) ~ '/topology-defaults.json') | from_json }}"
-lab_spines: "{{ lookup('env', 'LAB_SPINES') | default(_lab_defaults.spines, true) | int }}"
-lab_leaves: "{{ lookup('env', 'LAB_LEAVES') | default(_lab_defaults.leaves, true) | int }}"
-lab_general_softgates: "{{ lookup('env', 'LAB_GENERAL_SOFTGATES') | default(_lab_defaults.general_softgates, true) | int }}"
-lab_snat_softgates: "{{ lookup('env', 'LAB_SNAT_SOFTGATES') | default(_lab_defaults.snat_softgates, true) | int }}"
-lab_servers: "{{ lookup('env', 'LAB_SERVERS') | default(_lab_defaults.servers, true) | int }}"
-lab_oob: "{{ lookup('env', 'LAB_OOB') | default(_lab_defaults.oob, true) | int }}"
+lab_spines: "{{ lookup('env', 'LAB_SPINES') | trim | default(_lab_defaults.spines, true) | int }}"
+lab_leaves: "{{ lookup('env', 'LAB_LEAVES') | trim | default(_lab_defaults.leaves, true) | int }}"
+lab_general_softgates: "{{ lookup('env', 'LAB_GENERAL_SOFTGATES') | trim | default(_lab_defaults.general_softgates, true) | int }}"
+lab_snat_softgates: "{{ lookup('env', 'LAB_SNAT_SOFTGATES') | trim | default(_lab_defaults.snat_softgates, true) | int }}"
+lab_servers: "{{ lookup('env', 'LAB_SERVERS') | trim | default(_lab_defaults.servers, true) | int }}"
+lab_oob: "{{ lookup('env', 'LAB_OOB') | trim | default(_lab_defaults.oob, true) | int }}"
 gpu_server_count: "{{ lab_servers | int }}"  # the first one is the OCP node
 gpu_server_hostname: "hgx"
 site_name: "Datacenter-1"
