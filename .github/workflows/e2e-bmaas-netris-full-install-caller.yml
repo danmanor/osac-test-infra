@@ -81,6 +81,22 @@ on:
         description: "1 adds the out-of-band switches, 0 leaves them out"
         required: false
         default: ""
+      lab-switch-memory-gb:
+        description: "Memory of each switch, in GiB (2-16)"
+        required: false
+        default: ""
+      lab-softgate-memory-gb:
+        description: "Memory of each softgate, in GiB (2-16)"
+        required: false
+        default: ""
+      lab-ocp-memory-gb:
+        description: "Memory of the OCP node, in GiB (32-128)"
+        required: false
+        default: ""
+      lab-host-memory-gb:
+        description: "Memory of each bare metal host, in GiB (4-32)"
+        required: false
+        default: ""
       instance-type:
         description: "EC2 instance type -- curated allow-list, not free text, so a dispatch can't accidentally launch an unexpectedly expensive type."
         required: false
@@ -134,6 +150,10 @@ jobs:
       lab-snat-softgates: ${{ inputs.lab-snat-softgates || '' }}
       lab-servers: ${{ inputs.lab-servers || '' }}
       lab-oob: ${{ inputs.lab-oob || '' }}
+      lab-switch-memory-gb: ${{ inputs.lab-switch-memory-gb || '' }}
+      lab-softgate-memory-gb: ${{ inputs.lab-softgate-memory-gb || '' }}
+      lab-ocp-memory-gb: ${{ inputs.lab-ocp-memory-gb || '' }}
+      lab-host-memory-gb: ${{ inputs.lab-host-memory-gb || '' }}
       instance-type: ${{ inputs.instance-type || 'c5n.metal' }}
       aws-region: ${{ inputs.aws-region || 'us-east-1' }}
       tooling-check-cmds: ${{ inputs.tooling-check-cmds || 'dnf install -y ansible-core python3-pip make podman; /usr/bin/python3 -m pip install --ignore-installed ansible; command -v ansible-playbook; command -v make; command -v podman' }}

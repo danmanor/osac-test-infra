@@ -58,6 +58,16 @@ class RulesTest(unittest.TestCase):
                 self.assertEqual(len(found), 1, found)
                 self.assertTrue(found[0].startswith(f"LAB_{key.upper()}={value}: must be one of"), found)
 
+    def test_vm_sizes(self) -> None:
+        self.assertEqual(errors(switch_memory_gb=4, softgate_memory_gb=4, ocp_memory_gb=48, host_memory_gb=4), [])
+        for key, value in {
+            "switch_memory_gb": 1,
+            "softgate_memory_gb": 1,
+            "ocp_memory_gb": 16,
+            "host_memory_gb": 1,
+        }.items():
+            self.assertTrue(errors(**{key: value})[0].startswith(f"LAB_{key.upper()}={value}: must be"))
+
     def test_softgate_total(self) -> None:
         self.assertEqual(errors(general_softgates=3, snat_softgates=1), [])
         self.assertIn("5 softgates", errors(general_softgates=3, snat_softgates=2)[0])

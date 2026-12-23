@@ -446,7 +446,7 @@ catalog and `all.yml` list different keys.
 |---|---|---|
 | `ocp_vm_name_pattern` | `hgx-pod00-su0-h00` | `configure-netris`, `deploy-infra`, `destroy-ocp playbook`, `gather-infra`, `ocp_uplink.py`, `reserve-ocp-bmc` |
 | `ocp_server_vcpu` | `20` | `restore-ocp` |
-| `ocp_server_memory_gb` | `64` | `restore-ocp` |
+| `ocp_server_memory_gb` | `LAB_OCP_MEMORY_GB` (`64`) | `restore-ocp` |
 | `ocp_install_disk_gb` | `300` | `destroy-ocp playbook` |
 | `ocp_lvm_disk_gb` | `300` | `destroy-ocp playbook`, `restore-ocp` |
 | `ocp_vpc_name` | `ocp-sno` | `configure-netris`, `prep-osac` |
@@ -544,7 +544,7 @@ catalog and `all.yml` list different keys.
 | `bmaas_vm_patterns` | list, see `all.yml` | `deploy-bmaas`, `destroy-bmaas`, `prepare-caas-bmaas`, `setup-bmaas` |
 | `bmaas_ssh_hosts` | list, see `all.yml` | `setup-bmaas` |
 | `bmaas_vm_vcpu` | `4` | `prepare-caas-bmaas`, `setup-bmaas` |
-| `bmaas_vm_memory_mb` | `8192` | `prepare-caas-bmaas`, `setup-bmaas` |
+| `bmaas_vm_memory_mb` | `LAB_HOST_MEMORY_GB` in MiB (`8192`) | `prepare-caas-bmaas`, `setup-bmaas` |
 | `bmaas_vm_disk_gb` | `50` | `prepare-caas-bmaas`, `setup-bmaas` |
 | `bmaas_bmh_namespace` | `host-inventory` | `destroy-bmaas`, `force-destroy-caas`, `gather-bmaas`, `gather-caas`, `gather-mgmt-cluster`, `prep-osac`, `prepare-caas-bmaas`, `setup-bmaas`, `setup-caas` |
 | `bmaas_bmit_name` | `default` | `deploy-bmaas`, `prepare-caas-bmaas`, `setup-bmaas` |

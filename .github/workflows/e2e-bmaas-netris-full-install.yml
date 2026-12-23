@@ -67,6 +67,26 @@ on:
         required: false
         type: string
         default: ""
+      lab-switch-memory-gb:
+        description: "Memory of each switch, in GiB (2-16)"
+        required: false
+        type: string
+        default: ""
+      lab-softgate-memory-gb:
+        description: "Memory of each softgate, in GiB (2-16)"
+        required: false
+        type: string
+        default: ""
+      lab-ocp-memory-gb:
+        description: "Memory of the OCP node, in GiB (32-128)"
+        required: false
+        type: string
+        default: ""
+      lab-host-memory-gb:
+        description: "Memory of each bare metal host, in GiB (4-32)"
+        required: false
+        type: string
+        default: ""
       instance-type:
         description: "EC2 instance type"
         required: false
@@ -237,8 +257,10 @@ jobs:
       # checkout can be a branch from before the script existed.
       - name: Validate lab topology
         if: >-
-          format('{0}{1}{2}{3}{4}{5}', inputs.lab-spines, inputs.lab-leaves, inputs.lab-general-softgates,
-          inputs.lab-snat-softgates, inputs.lab-servers, inputs.lab-oob) != ''
+          format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}', inputs.lab-spines, inputs.lab-leaves, inputs.lab-general-softgates,
+          inputs.lab-snat-softgates, inputs.lab-servers, inputs.lab-oob,
+          inputs.lab-switch-memory-gb, inputs.lab-softgate-memory-gb, inputs.lab-ocp-memory-gb,
+          inputs.lab-host-memory-gb) != ''
         shell: bash
         env:
           LAB_SPINES: ${{ inputs.lab-spines }}
@@ -247,6 +269,10 @@ jobs:
           LAB_SNAT_SOFTGATES: ${{ inputs.lab-snat-softgates }}
           LAB_SERVERS: ${{ inputs.lab-servers }}
           LAB_OOB: ${{ inputs.lab-oob }}
+          LAB_SWITCH_MEMORY_GB: ${{ inputs.lab-switch-memory-gb }}
+          LAB_SOFTGATE_MEMORY_GB: ${{ inputs.lab-softgate-memory-gb }}
+          LAB_OCP_MEMORY_GB: ${{ inputs.lab-ocp-memory-gb }}
+          LAB_HOST_MEMORY_GB: ${{ inputs.lab-host-memory-gb }}
           DEPLOY_SUITE: ${{ inputs.deploy-suite }}
           TEST_SUITE: ${{ inputs.test-suite }}
         run: >-
@@ -406,6 +432,10 @@ jobs:
       LAB_SNAT_SOFTGATES: ${{ inputs.lab-snat-softgates }}
       LAB_SERVERS: ${{ inputs.lab-servers }}
       LAB_OOB: ${{ inputs.lab-oob }}
+      LAB_SWITCH_MEMORY_GB: ${{ inputs.lab-switch-memory-gb }}
+      LAB_SOFTGATE_MEMORY_GB: ${{ inputs.lab-softgate-memory-gb }}
+      LAB_OCP_MEMORY_GB: ${{ inputs.lab-ocp-memory-gb }}
+      LAB_HOST_MEMORY_GB: ${{ inputs.lab-host-memory-gb }}
       LAB_TEST_SUITE: ${{ inputs.test-suite }}
     outputs:
       result: ${{ steps.test.outcome == 'success' && 'PASSED' || 'FAILED' }}

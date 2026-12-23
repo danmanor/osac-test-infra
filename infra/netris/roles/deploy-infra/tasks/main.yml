@@ -111,6 +111,16 @@
   ansible.builtin.include_role:
     name: topology
 
+# Shows how small the VMs can be. gather-infra collects the table.
+- name: Record the peak memory of the lab VMs
+  ansible.builtin.shell: |
+    systemctl stop osac-vm-memory 2>/dev/null
+    mkdir -p /var/lib/osac-vm-memory
+    systemd-run --unit osac-vm-memory --collect -p Restart=always -p RestartSec=30 \
+      python3 -I {{ (netris_lab_dir ~ '/../scripts/vm_memory.py') | realpath }} /var/lib/osac-vm-memory/peaks.tsv
+  changed_when: false
+  failed_when: false
+
 - name: Deploy cloud simulation
   ansible.builtin.include_role:
     name: cloudsim

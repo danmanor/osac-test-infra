@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Validate how many devices a Netris lab is built from.
+"""Validate how many devices a Netris lab is built from, and their memory.
 
     LAB_SPINES=1 LAB_LEAVES=1 lab_topology.py [--deploy-suite S] [--test-suite S]
 
 Each count has its own environment variable: LAB_SPINES, LAB_LEAVES,
-LAB_GENERAL_SOFTGATES, LAB_SNAT_SOFTGATES, LAB_SERVERS and LAB_OOB. An unset or
-empty one keeps its value from netris-lab/topology-defaults.json. This file is
+LAB_GENERAL_SOFTGATES, LAB_SNAT_SOFTGATES, LAB_SERVERS and LAB_OOB. So does each
+memory size: LAB_SWITCH_MEMORY_GB, LAB_SOFTGATE_MEMORY_GB, LAB_OCP_MEMORY_GB and
+LAB_HOST_MEMORY_GB. An unset or empty one keeps its value from netris-lab/topology-defaults.json. This file is
 the only place with the rules. The Netris workflows run it before they rent a
 server and the Makefile runs it before it changes the host. It prints the
 resulting topology, or every broken rule and exits 1. Only the standard library:
@@ -31,6 +32,10 @@ LIMITS: dict[str, tuple[range | tuple[int, ...], str]] = {
     "snat_softgates": (range(1, 4), "snat softgates carry all SNAT, which the OCP node needs to pull images"),
     "servers": (range(1, 17), "server 0 is the OCP node; host names and addresses are defined up to 16"),
     "oob": ((0, 1), "1 adds the out-of-band leaf switches, 0 leaves them out"),
+    "switch_memory_gb": (range(2, 17), "each Cumulus switch"),
+    "softgate_memory_gb": (range(2, 17), "each softgate"),
+    "ocp_memory_gb": (range(32, 129), "the OCP node, with OSAC and the VMs of the VMaaS tests"),
+    "host_memory_gb": (range(4, 33), "each bare metal host; the BMI type gets the same size"),
 }
 MAX_SOFTGATES = 4  # one ISP port each, on the four lanes of swp51 of ns-leaf-0
 
@@ -71,7 +76,8 @@ def check(topology: dict[str, int], deploy_suite: str = "", test_suite: str = ""
     errors = []
     for key, (allowed, why) in LIMITS.items():
         if topology[key] not in allowed:
-            errors.append(f"{variable(key)}={topology[key]}: must be one of {', '.join(map(str, allowed))} ({why})")
+            choices = f"{allowed[0]}-{allowed[-1]}" if len(allowed) > 4 else ", ".join(map(str, allowed))
+            errors.append(f"{variable(key)}={topology[key]}: must be one of {choices} ({why})")
     softgates = topology["general_softgates"] + topology["snat_softgates"]
     if softgates > MAX_SOFTGATES:
         errors.append(f"{softgates} softgates: at most {MAX_SOFTGATES} in total, one ISP port each")

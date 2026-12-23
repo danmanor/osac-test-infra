@@ -14,6 +14,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
@@ -39,6 +40,8 @@ def render(running_vms: int = 99, **counts: int) -> dict:
         "caas_hosts": "{{ caas_worker_vm_patterns }}",
         "ssh_hosts": "{{ bmaas_ssh_hosts }}",
         "dhcp_end": "{{ bmaas_provisioning_dhcp_end }}",
+        "ocp_memory": "{{ ocp_server_memory_gb }}",
+        "host_memory": "{{ bmaas_vm_memory_mb }}",
         "controller_ip": "{{ controller_agent_ip }}",
         "underlay": "{{ ocp_underlay_leaf_index }} {{ ocp_underlay_leaf_port }}",
     }
@@ -136,6 +139,18 @@ class RenderTest(unittest.TestCase):
         )
         self.assertEqual(lab["underlay"], "0 swp1s1")
 
+    def test_vm_sizes(self) -> None:
+        for counts, sizes in (
+            ({}, (8192, 8192, 64, 8192)),
+            (
+                {"switch_memory_gb": 4, "softgate_memory_gb": 5, "ocp_memory_gb": 48, "host_memory_gb": 6},
+                (4096, 5120, 48, 6144),
+            ),
+        ):
+            lab = render(**counts)
+            found = [lab["pulumi"][f"netris-air:{kind}_memory"] for kind in ("switch", "softgate")]
+            self.assertEqual((*found, int(lab["ocp_memory"]), int(lab["host_memory"])), sizes)
+
     def test_only_the_bare_metal_hosts_are_created_stopped(self) -> None:
         hosts = ["hgx-pod00-su0-h01", "hgx-pod00-su0-h02", "hgx-pod00-su0-h03"]
         self.assertEqual(render()["pulumi"]["netris-air:stopped_vms"], hosts)
@@ -150,9 +165,15 @@ class RenderTest(unittest.TestCase):
     def test_vm_check_wants_every_vm_that_is_not_a_bare_metal_host(self) -> None:
         # spines + leaves + oob + softgates + the OCP node + mgmt-server + isp-server.
         # Bare metal hosts can be off: Ironic owns their power in a lab that is in use.
-        for counts, wanted in (({}, 12), (COMPACT, 7), ({**COMPACT, "servers": 1}, 7)):
-            self.assertFalse(render(running_vms=wanted, **counts)["vm_check_failed"], counts)
-            self.assertTrue(render(running_vms=wanted - 1, **counts)["vm_check_failed"], counts)
+        cases = [
+            (counts, running, running < wanted)
+            for counts, wanted in (({}, 12), (COMPACT, 7), ({**COMPACT, "servers": 1}, 7))
+            for running in (wanted, wanted - 1)
+        ]
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            labs = pool.map(lambda case: render(running_vms=case[1], **case[0]), cases)
+            for (counts, running, fails), lab in zip(cases, labs, strict=True):
+                self.assertEqual(lab["vm_check_failed"], fails, f"{counts}: {running} running")
 
 
 if __name__ == "__main__":

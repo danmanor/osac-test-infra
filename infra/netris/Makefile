@@ -38,7 +38,8 @@ LAB_VAST_SSH_IDENTITY ?= /root/.ssh/lab-vast
 LAB_VAST_LOG_PATH ?= /var/log/osac-vast-clients.log
 
 # Device counts of the lab: LAB_SPINES, LAB_LEAVES, LAB_GENERAL_SOFTGATES,
-# LAB_SNAT_SOFTGATES, LAB_SERVERS and LAB_OOB, from the environment or the make
+# LAB_SNAT_SOFTGATES, LAB_SERVERS and LAB_OOB, and the memory of the VMs:
+# LAB_{SWITCH,SOFTGATE,OCP,HOST}_MEMORY_GB, from the environment or the make
 # command line. Make passes both on to Ansible and to scripts/lab_topology.py,
 # which has the rules. Use the same values for every target of one lab.
 # LAB_TEST_SUITE names the suite that will run when it is not the deploy suite.
