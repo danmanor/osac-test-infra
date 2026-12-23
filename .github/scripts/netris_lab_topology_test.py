@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import subprocess
 import sys
 import unittest
@@ -102,6 +103,61 @@ class WorkflowTest(unittest.TestCase):
                 for env in (check[0]["env"], jobs["e2e"]["env"]):
                     self.assertEqual(env[lab_topology.variable(key)], f"${{{{ inputs.{name} }}}}", suite)
                 self.assertIn(f"inputs.{name}", check[0]["if"], suite)
+
+    def test_callers_forward_every_count(self) -> None:
+        forwarding = 0
+        for path in sorted(WORKFLOWS.glob("*-caller.yml")):
+            workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+            offered = (workflow[True].get("workflow_dispatch") or {}).get("inputs") or {}  # YAML reads `on` as True
+            if not any(name.startswith("lab-") for name in offered):
+                continue
+            forwarding += 1
+            passed = [job["with"] for job in workflow["jobs"].values() if "lab-leaves" in (job.get("with") or {})]
+            self.assertEqual(len(passed), 1, path.name)
+            for key in lab_topology.LIMITS:
+                name = f"lab-{key.replace('_', '-')}"
+                self.assertIn(name, offered, path.name)
+                self.assertEqual(passed[0][name], f"${{{{ inputs.{name} || '' }}}}", path.name)
+        self.assertEqual(forwarding, 4)
+
+    def test_test_suite_reaches_the_rules_and_the_tests(self) -> None:
+        for suite in ("bmaas", "vmaas"):
+            jobs = yaml.safe_load((WORKFLOWS / f"e2e-{suite}-netris-full-install.yml").read_text())["jobs"]
+            check = next(step for step in jobs["authorize"]["steps"] if step.get("name") == "Validate lab topology")
+            self.assertEqual(check["env"].get("TEST_SUITE"), "${{ inputs.test-suite }}", suite)
+            self.assertIn('--test-suite "${TEST_SUITE}"', check["run"], suite)
+            self.assertEqual(jobs["e2e"]["env"].get("LAB_TEST_SUITE"), "${{ inputs.test-suite }}", suite)
+            run = next(step for step in jobs["e2e"]["steps"] if step.get("id") == "test")
+            self.assertEqual(run["env"].get("TEST_SUITE"), "${{ inputs.test-suite || inputs.deploy-suite }}", suite)
+            self.assertIn('TEST_SUITE="${TEST_SUITE}"', run["run"], suite)
+
+    def test_stretched_is_a_choice_that_deploys_full(self) -> None:
+        workflow = yaml.safe_load((WORKFLOWS / "e2e-vmaas-netris-full-install-caller.yml").read_text(encoding="utf-8"))
+        choice = workflow[True]["workflow_dispatch"]["inputs"]["deploy-suite"]
+        self.assertEqual(choice["options"], ["vmaas", "full", "stretched"])
+        inputs = next(job["with"] for job in workflow["jobs"].values() if "lab-leaves" in (job.get("with") or {}))
+        self.assertEqual(
+            inputs["deploy-suite"],
+            "${{ (inputs.deploy-suite == 'full' || inputs.deploy-suite == 'stretched') && 'full' || 'vmaas' }}",
+        )
+        self.assertEqual(inputs.get("test-suite"), "${{ inputs.deploy-suite == 'stretched' && 'stretched' || '' }}")
+
+    def test_make_checks_the_topology_before_it_changes_the_host(self) -> None:
+        for target in ("setup-infra", "deploy-infra"):
+            plan = self.make("-n", target, "DEPLOY_SUITE=caas").stdout
+            self.assertLess(plan.index("lab_topology.py"), plan.index("ansible-playbook"), target)
+
+    def test_make_passes_the_counts_and_suites_to_the_rules(self) -> None:
+        check = ("_check-lab-topology", "DEPLOY_SUITE=full")
+        self.assertEqual(self.make(*check, LAB_LEAVES="1").returncode, 0)
+        self.assertIn("LAB_LEAVES=3", self.make(*check, LAB_LEAVES="3").stderr)
+        self.assertIn("suite full needs", self.make(*check, LAB_SERVERS="2").stderr)
+        self.assertEqual(self.make(*check, LAB_SERVERS="2", LAB_TEST_SUITE="stretched").returncode, 0)
+
+    @staticmethod
+    def make(*args: str, **env: str) -> subprocess.CompletedProcess[str]:
+        command = ["make", "-C", str(ROOT / "infra/netris"), *args]
+        return subprocess.run(command, capture_output=True, text=True, env={"PATH": os.environ["PATH"], **env})
 
     def test_counts_written_in_callers_are_valid(self) -> None:
         for path in sorted(WORKFLOWS.glob("*.yml")):

@@ -12,6 +12,11 @@ on:
         required: false
         type: string
         default: "vmaas"
+      test-suite:
+        description: "OSAC test selection -- empty runs the deploy suite's default test target"
+        required: false
+        type: string
+        default: ""
       notify-on-failure:
         description: "Post a Slack alert when the job fails (set by the scheduled callers)"
         required: false
@@ -271,8 +276,9 @@ jobs:
           LAB_SERVERS: ${{ inputs.lab-servers }}
           LAB_OOB: ${{ inputs.lab-oob }}
           DEPLOY_SUITE: ${{ inputs.deploy-suite }}
+          TEST_SUITE: ${{ inputs.test-suite }}
         run: >-
-          python3 infra/netris/scripts/lab_topology.py --deploy-suite "${DEPLOY_SUITE}"
+          python3 infra/netris/scripts/lab_topology.py --deploy-suite "${DEPLOY_SUITE}" --test-suite "${TEST_SUITE}"
 
   provision:
     needs: authorize
@@ -435,6 +441,7 @@ jobs:
       LAB_SNAT_SOFTGATES: ${{ inputs.lab-snat-softgates }}
       LAB_SERVERS: ${{ inputs.lab-servers }}
       LAB_OOB: ${{ inputs.lab-oob }}
+      LAB_TEST_SUITE: ${{ inputs.test-suite }}
     outputs:
       result: >-
         ${{ ((inputs.golden-build-ref != '' && steps.golden.outcome == 'success')
@@ -827,7 +834,8 @@ jobs:
         shell: bash
         env:
           DEPLOY_SUITE: ${{ inputs.deploy-suite }}
-        run: make run-tests INFRA=netris DEPLOY_SUITE="${DEPLOY_SUITE}"
+          TEST_SUITE: ${{ inputs.test-suite || inputs.deploy-suite }}
+        run: make run-tests INFRA=netris DEPLOY_SUITE="${DEPLOY_SUITE}" TEST_SUITE="${TEST_SUITE}"
 
       # After the regular suite: a storage regression must not hide the VMaaS and
       # billing results. The job result includes this step's outcome.

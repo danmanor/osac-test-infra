@@ -88,6 +88,7 @@ variable that is not set keeps its default from `netris-lab/topology-defaults.js
 - **Workflows:** the inputs `lab-spines`, `lab-leaves`, `lab-general-softgates`, `lab-snat-softgates`,
   `lab-servers` and `lab-oob` of the VMaaS, BMaaS and CaaS Netris workflows. A caller sets its own, for
   example `lab-leaves: "1"`; its manual dispatch has the same inputs.
+  The `stretched` choice of the VMaaS workflow runs only the stretched tests, on the `full` deployment.
 
 | Variable | Default | Allowed | Why |
 |---|---|---|---|

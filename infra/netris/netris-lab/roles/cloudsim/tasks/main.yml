@@ -123,8 +123,12 @@
   register: pulumi_up
   changed_when: "'0 created' not in pulumi_up.stdout"
 
+# Every VM but the bare metal hosts, which can be off in a lab that is in use:
+# switches, softgates, the OCP node, mgmt-server and isp-server.
 - name: Verify VMs are running
   shell: virsh list | grep -c running
   register: vm_count
   changed_when: false
-  failed_when: vm_count.stdout | int < 10
+  failed_when: >-
+    vm_count.stdout | int < ns_fabric.spine_count | int + ns_fabric.leaf_count | int
+    + ns_fabric.oob_leaf_count | int + ns_fabric.softgate_count | int + 3

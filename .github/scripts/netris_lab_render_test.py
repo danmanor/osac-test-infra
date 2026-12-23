@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Render the Netris lab's Ansible variables for several sizes, with real Ansible.
+
+Needs `ansible-playbook` on PATH. CI runs this on ansible-core 2.15, the version
+the EC2 runner gets: before 2.19 a templated count is a string, which newer
+versions hide.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+import yaml
+
+NETRIS = Path(__file__).resolve().parents[2] / "infra/netris"
+ROLES = NETRIS / "netris-lab/roles"
+COMPACT = {"spines": 1, "leaves": 1, "general_softgates": 1, "snat_softgates": 1, "oob": 0}
+
+
+def role_task(path: str, name: str) -> dict:
+    tasks = yaml.safe_load((ROLES / path).read_text(encoding="utf-8"))
+    return next(task for task in tasks if task.get("name") == name)
+
+
+def render(running_vms: int = 99, **counts: int) -> dict:
+    """The values the roles see for a lab of this size, on a host with this many running VMs."""
+    vm_check = role_task("cloudsim/tasks/main.yml", "Verify VMs are running")
+    vm_check |= {"shell": f"echo {running_vms}", "ignore_errors": True}
+    result = {
+        "softgates": "{{ softgates }}",
+        "vm_check_failed": "{{ vm_count is failed }}",
+        "bmaas_hosts": "{{ bmaas_vm_patterns }}",
+        "caas_hosts": "{{ caas_worker_vm_patterns }}",
+        "ssh_hosts": "{{ bmaas_ssh_hosts }}",
+        "dhcp_end": "{{ bmaas_provisioning_dhcp_end }}",
+        "underlay": "{{ ocp_underlay_leaf_index }} {{ ocp_underlay_leaf_port }}",
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        play = {
+            "hosts": "localhost",
+            "connection": "local",
+            "gather_facts": False,
+            "vars": {"netris_password": "x", "dns_server": "192.0.2.1", "controller_url": "http://x"},
+            "tasks": [
+                {"include_vars": {"file": str(NETRIS / "netris-lab/group_vars/all.yml")}},
+                role_task("connectivity/tasks/softgates.yml", "Build softgate list"),
+                vm_check,
+                {"template": {"src": str(ROLES / "topology/templates/terraform.tfvars.j2"), "dest": f"{tmp}/tfvars"}},
+                {"set_fact": {"result": result}},
+                {"copy": {"content": "{{ result | to_json }}", "dest": f"{tmp}/result.json"}},
+            ],
+        }
+        playbook = Path(tmp) / "play.yml"
+        playbook.write_text(json.dumps([play]), encoding="utf-8")
+        env = {key: value for key, value in os.environ.items() if not key.startswith("LAB_")}
+        env |= {f"LAB_{key.upper()}": str(value) for key, value in counts.items()}
+        run = subprocess.run(
+            ["ansible-playbook", "-i", "inventory/local.yml", str(playbook)],
+            cwd=NETRIS,
+            env=env | {"ANSIBLE_NOCOLOR": "1"},
+            capture_output=True,
+            text=True,
+        )
+        if run.returncode:
+            raise AssertionError(run.stdout[-3000:] + run.stderr[-1000:])
+        rendered = json.loads((Path(tmp) / "result.json").read_text(encoding="utf-8"))
+        pairs = re.findall(r"^\s*([\w-]+)\s*=\s*(.+?)\s*$", (Path(tmp) / "tfvars").read_text(), re.M)
+        return rendered | {"tfvars": dict(pairs)}
+
+
+def tfvars(lab: dict) -> dict:
+    keys = ("spine-count", "leaf-count", "softgate-count", "softgate-roles", "softgate-leaf-list", "oob-leaf-count")
+    return {key: json.loads(lab["tfvars"][key]) for key in keys}
+
+
+class RenderTest(unittest.TestCase):
+    def test_default_lab_is_todays_lab(self) -> None:
+        lab = render()
+        self.assertEqual(
+            [(s["name"], s["mgmt_ip"], s["main_ip"], s["role"]) for s in lab["softgates"]],
+            [
+                ("ns-softgate-0", "10.3.3.1", "10.2.3.1", "general"),
+                ("ns-softgate-1", "10.3.3.2", "10.2.3.2", "general"),
+                ("ns-softgate-2", "10.3.3.3", "10.2.3.3", "snat"),
+                ("ns-softgate-3", "10.3.3.4", "10.2.3.4", "snat"),
+            ],
+        )
+        self.assertEqual(
+            tfvars(lab),
+            {
+                "spine-count": 2,
+                "leaf-count": 2,
+                "softgate-count": 4,
+                "softgate-roles": ["general", "general", "snat", "snat"],
+                "softgate-leaf-list": [0, 1],
+                "oob-leaf-count": 1,
+            },
+        )
+        hosts = ["hgx-pod00-su0-h01", "hgx-pod00-su0-h02", "hgx-pod00-su0-h03"]
+        self.assertEqual(lab["bmaas_hosts"], hosts)
+        self.assertEqual(lab["caas_hosts"], hosts)
+        self.assertEqual(
+            lab["ssh_hosts"], dict(zip(hosts, ("192.168.16.3", "192.168.16.4", "192.168.16.5"), strict=True))
+        )
+        self.assertEqual(lab["dhcp_end"], "10.98.0.4")
+        self.assertEqual(lab["underlay"], "1 swp1s0")
+
+    def test_compact_lab(self) -> None:
+        lab = render(**COMPACT)
+        self.assertEqual([s["role"] for s in lab["softgates"]], ["general", "snat"])
+        self.assertEqual(
+            tfvars(lab),
+            {
+                "spine-count": 1,
+                "leaf-count": 1,
+                "softgate-count": 2,
+                "softgate-roles": ["general", "snat"],
+                "softgate-leaf-list": [0, 0],
+                "oob-leaf-count": 0,
+            },
+        )
+        self.assertEqual(lab["underlay"], "0 swp1s1")
+
+    def test_vm_check_wants_every_vm_that_is_not_a_bare_metal_host(self) -> None:
+        # spines + leaves + oob + softgates + the OCP node + mgmt-server + isp-server.
+        # Bare metal hosts can be off: Ironic owns their power in a lab that is in use.
+        for counts, wanted in (({}, 12), (COMPACT, 7), ({**COMPACT, "servers": 1}, 7)):
+            self.assertFalse(render(running_vms=wanted, **counts)["vm_check_failed"], counts)
+            self.assertTrue(render(running_vms=wanted - 1, **counts)["vm_check_failed"], counts)
+
+
+if __name__ == "__main__":
+    unittest.main()
