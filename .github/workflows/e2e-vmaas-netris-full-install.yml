@@ -18,7 +18,7 @@ on:
         type: boolean
         default: false
       storage-enabled:
-        description: "Deploy the lab VAST storage endpoint and register its tiers"
+        description: "Deploy the lab VAST storage endpoint, register its tiers and run the storage tests instead of the regular suite"
         required: false
         type: boolean
         default: false
@@ -385,8 +385,8 @@ jobs:
         ${{ ((inputs.golden-build-ref != '' && steps.golden.outcome == 'success')
             || (inputs.golden-build-ref == ''
                 && (inputs.run-tests == false
-                    || (steps.test.outcome == 'success'
-                        && (inputs.storage-enabled == false || steps.storage_tests.outcome == 'success')))))
+                    || (inputs.storage-enabled && steps.storage_tests.outcome == 'success')
+                    || (inputs.storage-enabled == false && steps.test.outcome == 'success'))))
            && steps.guard.outcome != 'failure'
            && 'PASSED' || 'FAILED' }}
     steps:
@@ -767,15 +767,16 @@ jobs:
 
       - name: Run Netris E2E tests
         id: test
-        if: inputs.golden-build-ref == '' && inputs.run-tests
+        if: inputs.storage-enabled == false && inputs.golden-build-ref == '' && inputs.run-tests
         timeout-minutes: ${{ inputs.deploy-suite == 'full' && 180 || 120 }}
         shell: bash
         env:
           DEPLOY_SUITE: ${{ inputs.deploy-suite }}
         run: make run-tests INFRA=netris DEPLOY_SUITE="${DEPLOY_SUITE}"
 
-      # After the regular suite: a storage regression must not hide the VMaaS and
-      # billing results. The job result includes this step's outcome.
+      # Instead of the regular suite, which vmaas-netris already runs: a failure
+      # there must not hide the storage result. These tests create their own
+      # network, NATGateway and VM.
       - name: Run storage-over-SNAT tests
         id: storage_tests
         if: inputs.storage-enabled && inputs.golden-build-ref == '' && inputs.run-tests
