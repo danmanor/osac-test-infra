@@ -134,11 +134,11 @@ apt_repo: "main"
 hypers_ssh_user: "root"
 
 # --- VM Resources ---
-switch_vcpu: 4
+switch_vcpu: "{{ lookup('env', 'LAB_SWITCH_VCPU') | default(_lab_defaults.switch_vcpu, true) | int }}"
 switch_memory: "{{ lookup('env', 'LAB_SWITCH_MEMORY_GB') | default(_lab_defaults.switch_memory_gb, true) | int * 1024 }}"  # MB
 server_vcpu: 1
 server_memory: 1024              # MB
-softgate_vcpu: 2
+softgate_vcpu: "{{ lookup('env', 'LAB_SOFTGATE_VCPU') | default(_lab_defaults.softgate_vcpu, true) | int }}"
 softgate_memory: "{{ lookup('env', 'LAB_SOFTGATE_MEMORY_GB') | default(_lab_defaults.softgate_memory_gb, true) | int * 1024 }}"  # MB
 
 # --- SSH keys (leave empty to auto-detect from /root/.ssh/id_rsa.pub) ---

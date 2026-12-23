@@ -42,6 +42,8 @@ def render(running_vms: int = 99, **counts: int) -> dict:
         "dhcp_end": "{{ bmaas_provisioning_dhcp_end }}",
         "ocp_memory": "{{ ocp_server_memory_gb }}",
         "host_memory": "{{ bmaas_vm_memory_mb }}",
+        "ocp_vcpu": "{{ ocp_server_vcpu }}",
+        "host_vcpu": "{{ bmaas_vm_vcpu }}",
         "controller_ip": "{{ controller_agent_ip }}",
         "underlay": "{{ ocp_underlay_leaf_index }} {{ ocp_underlay_leaf_port }}",
     }
@@ -154,6 +156,15 @@ class RenderTest(unittest.TestCase):
             lab = render(**counts)
             found = [lab["pulumi"][f"netris-air:{kind}_memory"] for kind in ("switch", "softgate")]
             self.assertEqual((*found, int(lab["ocp_memory"]), int(lab["host_memory"])), sizes)
+
+    def test_vm_cpus(self) -> None:
+        for counts, cpus in (
+            ({}, (4, 2, 20, 4)),
+            ({"switch_vcpu": 2, "softgate_vcpu": 3, "ocp_vcpu": 16, "host_vcpu": 6}, (2, 3, 16, 6)),
+        ):
+            lab = render(**counts)
+            found = [lab["pulumi"][f"netris-air:{kind}_vcpu"] for kind in ("switch", "softgate")]
+            self.assertEqual((*found, int(lab["ocp_vcpu"]), int(lab["host_vcpu"])), cpus)
 
     def test_only_the_bare_metal_hosts_are_created_stopped(self) -> None:
         hosts = ["hgx-pod00-su0-h01", "hgx-pod00-su0-h02", "hgx-pod00-su0-h03"]

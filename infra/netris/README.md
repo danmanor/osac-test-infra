@@ -86,7 +86,7 @@ variable that is not set keeps its default from `netris-lab/topology-defaults.js
   target of that lab needs the same values, so `export` them. Changing the counts of a running lab is
   not supported: destroy it first.
 - **Workflows:** the inputs `lab-spines`, `lab-leaves`, `lab-general-softgates`, `lab-snat-softgates`,
-  `lab-servers`, `lab-oob` and `lab-{switch,softgate,ocp,host}-memory-gb` of the VMaaS, BMaaS and CaaS Netris workflows. A caller sets its own, for
+  `lab-servers`, `lab-oob` and `lab-{switch,softgate,ocp,host}-{memory-gb,vcpu}` of the VMaaS, BMaaS and CaaS Netris workflows. A caller sets its own, for
   example `lab-leaves: "1"`; its manual dispatch has the same inputs.
   The `stretched` choice of the VMaaS workflow runs only the stretched tests, on the `full` deployment.
 
@@ -101,7 +101,11 @@ variable that is not set keeps its default from `netris-lab/topology-defaults.js
 | `LAB_SWITCH_MEMORY_GB` | 8 | 2-16 | Memory of each switch |
 | `LAB_SOFTGATE_MEMORY_GB` | 8 | 2-16 | Memory of each softgate |
 | `LAB_OCP_MEMORY_GB` | 64 | 32-128 | Memory of the OCP node, with OSAC and the VMs of the VMaaS tests |
-| `LAB_HOST_MEMORY_GB` | 8 | 4-32 | Memory of each bare metal host and of the BMI type; CaaS and MaaS workers have their own size |
+| `LAB_HOST_MEMORY_GB` | 8; CaaS 16, MaaS 20 | 4-32 | Memory of each bare metal host and of its BMI type |
+| `LAB_SWITCH_VCPU` | 4 | 1-8 | vCPUs of each switch |
+| `LAB_SOFTGATE_VCPU` | 2 | 1-8 | vCPUs of each softgate |
+| `LAB_OCP_VCPU` | 20 | 8-64 | vCPUs of the OCP node; the VAST storage run sets 32 |
+| `LAB_HOST_VCPU` | 4; MaaS 10 | 2-16 | vCPUs of each bare metal host and of its BMI type |
 
 The allowed sizes are not all tested. Each run records the peak memory of every VM, as its guest
 sees it, in the artifact `lab/libvirt/vm-memory-peaks.tsv` and in the log of the gather step. A VM

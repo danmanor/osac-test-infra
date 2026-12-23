@@ -199,8 +199,8 @@ The CaaS variables:
 | `CAAS_DISK_IMAGE_NAME` | `rhcos-4-22-amd64` | `setup-caas`, `deploy-caas`; MaaS default |
 | `CAAS_DISK_IMAGE_SOURCE_REF` | `oci://quay.io/osac-project/rhcos:4.22.0` | `setup-caas`; MaaS default |
 | `CAAS_WORKER_COUNT` | `1` | `setup-caas`, `deploy-caas` |
-| `CAAS_WORKER_VCPU` | `4` | `setup-caas` |
-| `CAAS_WORKER_MEMORY_MB` | `16384` | `setup-caas` |
+| `CAAS_WORKER_VCPU` | `LAB_HOST_VCPU` (`4`) | `setup-caas` |
+| `CAAS_WORKER_MEMORY_MB` | `LAB_HOST_MEMORY_GB` in MiB (`16384`) | `setup-caas` |
 
 The MaaS wrappers have additional Make variables:
 
@@ -213,8 +213,8 @@ The MaaS wrappers have additional Make variables:
 | `MAAS_CATALOG_ITEM` | `maas-ocp` | MaaS setup/deploy/destroy wrappers |
 | `MAAS_DISK_IMAGE_NAME` | `$(CAAS_DISK_IMAGE_NAME)` | MaaS setup/deploy/destroy wrappers |
 | `MAAS_DISK_IMAGE_SOURCE_REF` | `$(CAAS_DISK_IMAGE_SOURCE_REF)` | `setup-maas` |
-| `MAAS_WORKER_VCPU` | `10` | MaaS setup/deploy/destroy wrappers |
-| `MAAS_WORKER_MEMORY_MB` | `20480` | MaaS setup/deploy/destroy wrappers |
+| `MAAS_WORKER_VCPU` | `LAB_HOST_VCPU` (`10`) | MaaS setup/deploy/destroy wrappers |
+| `MAAS_WORKER_MEMORY_MB` | `LAB_HOST_MEMORY_GB` in MiB (`20480`) | MaaS setup/deploy/destroy wrappers |
 
 `setup-maas` and `deploy-maas` are backend wrappers over the CaaS playbooks;
 `maas` is a supported `DEPLOY_SUITE`.
@@ -445,7 +445,7 @@ catalog and `all.yml` list different keys.
 | Key | Default | Consumed by |
 |---|---|---|
 | `ocp_vm_name_pattern` | `hgx-pod00-su0-h00` | `configure-netris`, `deploy-infra`, `destroy-ocp playbook`, `gather-infra`, `ocp_uplink.py`, `reserve-ocp-bmc` |
-| `ocp_server_vcpu` | `20` | `restore-ocp` |
+| `ocp_server_vcpu` | `LAB_OCP_VCPU` (`20`) | `restore-ocp` |
 | `ocp_server_memory_gb` | `LAB_OCP_MEMORY_GB` (`64`) | `restore-ocp` |
 | `ocp_install_disk_gb` | `300` | `destroy-ocp playbook` |
 | `ocp_lvm_disk_gb` | `300` | `destroy-ocp playbook`, `restore-ocp` |

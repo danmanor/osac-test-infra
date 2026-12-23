@@ -21,6 +21,13 @@ lab_topology = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lab_topology)
 
 
+# What the manual forms leave out to stay within GitHub's 25 inputs.
+NOT_ON_THE_FORM = {
+    "e2e-vmaas-netris-full-install-caller.yml": ("lab-host-vcpu",),
+    "e2e-bmaas-netris-full-install-caller.yml": ("lab-switch-vcpu", "lab-softgate-vcpu"),
+}
+
+
 def errors(deploy_suite: str = "", test_suite: str = "", **counts: object) -> list[str]:
     topology, bad_values = lab_topology.read({f"LAB_{key.upper()}": str(value) for key, value in counts.items()})
     return bad_values or lab_topology.check(topology, deploy_suite, test_suite)
@@ -66,6 +73,11 @@ class RulesTest(unittest.TestCase):
             "ocp_memory_gb": 16,
             "host_memory_gb": 1,
         }.items():
+            self.assertTrue(errors(**{key: value})[0].startswith(f"LAB_{key.upper()}={value}: must be"))
+
+    def test_vm_cpus(self) -> None:
+        self.assertEqual(errors(switch_vcpu=2, softgate_vcpu=1, ocp_vcpu=16, host_vcpu=2), [])
+        for key, value in {"switch_vcpu": 0, "softgate_vcpu": 0, "ocp_vcpu": 4, "host_vcpu": 1}.items():
             self.assertTrue(errors(**{key: value})[0].startswith(f"LAB_{key.upper()}={value}: must be"))
 
     def test_softgate_total(self) -> None:
@@ -122,10 +134,13 @@ class WorkflowTest(unittest.TestCase):
             if not any(name.startswith("lab-") for name in offered):
                 continue
             forwarding += 1
+            self.assertLessEqual(len(offered), 25, f"{path.name}: GitHub's limit")
             passed = [job["with"] for job in workflow["jobs"].values() if "lab-leaves" in (job.get("with") or {})]
             self.assertEqual(len(passed), 1, path.name)
             for key in lab_topology.LIMITS:
                 name = f"lab-{key.replace('_', '-')}"
+                if name in NOT_ON_THE_FORM.get(path.name, ()):  # a caller can still write it in `with`
+                    continue
                 self.assertIn(name, offered, path.name)
                 self.assertEqual(passed[0][name], f"${{{{ inputs.{name} || '' }}}}", path.name)
         self.assertEqual(forwarding, 4)
@@ -163,6 +178,24 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("LAB_LEAVES=3", self.make(*check, LAB_LEAVES="3").stderr)
         self.assertIn("suite full needs", self.make(*check, LAB_SERVERS="2").stderr)
         self.assertEqual(self.make(*check, LAB_SERVERS="2", LAB_TEST_SUITE="stretched").returncode, 0)
+
+    def test_caas_and_maas_workers_follow_the_host_size(self) -> None:
+        for suite, default in (("caas", (4, 16384)), ("maas", (10, 20480))):
+            for env, (vcpu, memory) in (
+                ({}, default),
+                ({"LAB_HOST_VCPU": "6", "LAB_HOST_MEMORY_GB": "24"}, (6, 24576)),
+            ):
+                plan = self.make("-n", f"setup-{suite}", f"DEPLOY_SUITE={suite}", **env).stdout
+                self.assertIn(f"caas_worker_vcpu={vcpu}'", plan, suite)
+                self.assertIn(f"caas_worker_memory_mb={memory}'", plan, suite)
+
+    def test_an_unset_host_size_is_not_shown_where_the_suite_has_its_own(self) -> None:
+        shown = self.make("_check-lab-topology", "DEPLOY_SUITE=caas").stdout
+        self.assertIn("LAB_OCP_MEMORY_GB=64", shown)
+        self.assertNotIn("LAB_HOST_", shown)
+        self.assertIn(
+            "LAB_HOST_VCPU=6", self.make("_check-lab-topology", "DEPLOY_SUITE=caas", LAB_HOST_VCPU="6").stdout
+        )
 
     @staticmethod
     def make(*args: str, **env: str) -> subprocess.CompletedProcess[str]:

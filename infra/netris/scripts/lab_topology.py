@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Validate how many devices a Netris lab is built from, and their memory.
+"""Validate how many devices a Netris lab is built from, and their size.
 
     LAB_SPINES=1 LAB_LEAVES=1 lab_topology.py [--deploy-suite S] [--test-suite S]
 
 Each count has its own environment variable: LAB_SPINES, LAB_LEAVES,
 LAB_GENERAL_SOFTGATES, LAB_SNAT_SOFTGATES, LAB_SERVERS and LAB_OOB. So does each
-memory size: LAB_SWITCH_MEMORY_GB, LAB_SOFTGATE_MEMORY_GB, LAB_OCP_MEMORY_GB and
-LAB_HOST_MEMORY_GB. An unset or empty one keeps its value from netris-lab/topology-defaults.json. This file is
+size: LAB_<VM>_MEMORY_GB and LAB_<VM>_VCPU, for SWITCH, SOFTGATE, OCP and HOST. An unset or empty one keeps its value from netris-lab/topology-defaults.json. This file is
 the only place with the rules. The Netris workflows run it before they rent a
 server and the Makefile runs it before it changes the host. It prints the
 resulting topology, or every broken rule and exits 1. Only the standard library:
@@ -36,6 +35,10 @@ LIMITS: dict[str, tuple[range | tuple[int, ...], str]] = {
     "softgate_memory_gb": (range(2, 17), "each softgate"),
     "ocp_memory_gb": (range(32, 129), "the OCP node, with OSAC and the VMs of the VMaaS tests"),
     "host_memory_gb": (range(4, 33), "each bare metal host; the BMI type gets the same size"),
+    "switch_vcpu": (range(1, 9), "each Cumulus switch"),
+    "softgate_vcpu": (range(1, 9), "each softgate"),
+    "ocp_vcpu": (range(8, 65), "the OCP node, with OSAC and the VMs of the VMaaS tests"),
+    "host_vcpu": (range(2, 17), "each bare metal host; the BMI type gets the same size"),
 }
 MAX_SOFTGATES = 4  # one ISP port each, on the four lanes of swp51 of ns-leaf-0
 
@@ -107,6 +110,10 @@ def main(argv: list[str] | None = None) -> int:
     if errors:
         print("Invalid Netris lab topology:", *(f"  - {error}" for error in errors), sep="\n", file=sys.stderr)
         return 1
+    if args.deploy_suite in ("caas", "maas"):  # the Makefile has their default host size
+        for key in ("host_memory_gb", "host_vcpu"):
+            if not os.environ.get(variable(key), "").strip():
+                del topology[key]
     print("Netris lab topology:", " ".join(f"{variable(key)}={value}" for key, value in topology.items()))
     return 0
 

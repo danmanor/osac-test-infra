@@ -29,7 +29,7 @@ vm_root_password: "netris"
 
 # OCP Server VM
 ocp_vm_name_pattern: "hgx-pod00-su0-h00"
-ocp_server_vcpu: 20
+ocp_server_vcpu: "{{ lookup('env', 'LAB_OCP_VCPU') | default(_lab_defaults.ocp_vcpu, true) | int }}"
 ocp_server_memory_gb: "{{ lookup('env', 'LAB_OCP_MEMORY_GB') | default(_lab_defaults.ocp_memory_gb, true) | int }}"
 ocp_install_disk_gb: 300
 ocp_lvm_disk_gb: 300
@@ -213,7 +213,7 @@ bmaas_vm_patterns: "{{ lab_bare_metal_hosts }}"
 # Cloudsim numbers the servers from 192.168.16.2 (the OCP node).
 bmaas_ssh_hosts: >-
   {{ dict(lab_bare_metal_hosts | zip(range(3, lab_servers | int + 2) | map('regex_replace', '^', '192.168.16.'))) }}
-bmaas_vm_vcpu: 4
+bmaas_vm_vcpu: "{{ lookup('env', 'LAB_HOST_VCPU') | default(_lab_defaults.host_vcpu, true) | int }}"
 bmaas_vm_memory_mb: "{{ lookup('env', 'LAB_HOST_MEMORY_GB') | default(_lab_defaults.host_memory_gb, true) | int * 1024 }}"
 bmaas_vm_disk_gb: 50
 bmaas_bmh_namespace: "host-inventory"

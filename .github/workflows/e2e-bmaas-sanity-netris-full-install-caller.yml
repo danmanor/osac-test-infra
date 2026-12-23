@@ -82,6 +82,22 @@ on:
         description: "Memory of each bare metal host, in GiB (4-32)"
         required: false
         default: ""
+      lab-switch-vcpu:
+        description: "vCPUs of each switch (1-8)"
+        required: false
+        default: ""
+      lab-softgate-vcpu:
+        description: "vCPUs of each softgate (1-8)"
+        required: false
+        default: ""
+      lab-ocp-vcpu:
+        description: "vCPUs of the OCP node (8-64)"
+        required: false
+        default: ""
+      lab-host-vcpu:
+        description: "vCPUs of each bare metal host (2-16)"
+        required: false
+        default: ""
       instance-type:
         description: "EC2 instance type -- curated allow-list, not free text, so a dispatch can't accidentally launch an unexpectedly expensive type."
         required: false
@@ -131,6 +147,10 @@ jobs:
       lab-softgate-memory-gb: ${{ inputs.lab-softgate-memory-gb || '' }}
       lab-ocp-memory-gb: ${{ inputs.lab-ocp-memory-gb || '' }}
       lab-host-memory-gb: ${{ inputs.lab-host-memory-gb || '' }}
+      lab-switch-vcpu: ${{ inputs.lab-switch-vcpu || '' }}
+      lab-softgate-vcpu: ${{ inputs.lab-softgate-vcpu || '' }}
+      lab-ocp-vcpu: ${{ inputs.lab-ocp-vcpu || '' }}
+      lab-host-vcpu: ${{ inputs.lab-host-vcpu || '' }}
       instance-type: ${{ inputs.instance-type || 'c5n.metal' }}
       aws-region: ${{ inputs.aws-region || 'us-east-1' }}
       tooling-check-cmds: ${{ inputs.tooling-check-cmds || 'dnf install -y ansible-core python3-pip make podman; /usr/bin/python3 -m pip install --ignore-installed ansible; command -v ansible-playbook; command -v make; command -v podman' }}

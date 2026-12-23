@@ -38,8 +38,8 @@ LAB_VAST_SSH_IDENTITY ?= /root/.ssh/lab-vast
 LAB_VAST_LOG_PATH ?= /var/log/osac-vast-clients.log
 
 # Device counts of the lab: LAB_SPINES, LAB_LEAVES, LAB_GENERAL_SOFTGATES,
-# LAB_SNAT_SOFTGATES, LAB_SERVERS and LAB_OOB, and the memory of the VMs:
-# LAB_{SWITCH,SOFTGATE,OCP,HOST}_MEMORY_GB, from the environment or the make
+# LAB_SNAT_SOFTGATES, LAB_SERVERS and LAB_OOB, and the size of the VMs:
+# LAB_{SWITCH,SOFTGATE,OCP,HOST}_{MEMORY_GB,VCPU}, from the environment or the make
 # command line. Make passes both on to Ansible and to scripts/lab_topology.py,
 # which has the rules. Use the same values for every target of one lab.
 # LAB_TEST_SUITE names the suite that will run when it is not the deploy suite.
@@ -74,8 +74,9 @@ CAAS_DISK_IMAGE_NAME ?= rhcos-4-22-amd64
 CAAS_DISK_IMAGE_SOURCE_REF ?= oci://quay.io/osac-project/rhcos:4.22.0
 CAAS_WORKER_COUNT ?= 1
 # CaaS and MaaS always provision workers through BMaaS.
-CAAS_WORKER_VCPU ?= 4
-CAAS_WORKER_MEMORY_MB ?= 16384
+# LAB_HOST_VCPU and LAB_HOST_MEMORY_GB size them, as for BMaaS.
+CAAS_WORKER_VCPU ?= $(or $(LAB_HOST_VCPU),4)
+CAAS_WORKER_MEMORY_MB ?= $(if $(LAB_HOST_MEMORY_GB),$(shell expr $(LAB_HOST_MEMORY_GB) \* 1024),16384)
 # BMaaS, CaaS, MaaS and full need the BMC service infrastructure.
 BARE_METAL_SERVICES ?= $(if $(filter caas maas bmaas full,$(DEPLOY_SUITE)),true,false)
 
@@ -402,8 +403,8 @@ MAAS_CATALOG_ITEM     ?= maas-ocp
 MAAS_DISK_IMAGE_NAME ?= $(CAAS_DISK_IMAGE_NAME)
 MAAS_DISK_IMAGE_SOURCE_REF ?= $(CAAS_DISK_IMAGE_SOURCE_REF)
 # All three MaaS BMaaS worker VMs use the same size; MAAS_WORKER_COUNT controls the initial cluster size.
-MAAS_WORKER_VCPU      ?= 10
-MAAS_WORKER_MEMORY_MB ?= 20480
+MAAS_WORKER_VCPU      ?= $(or $(LAB_HOST_VCPU),10)
+MAAS_WORKER_MEMORY_MB ?= $(if $(LAB_HOST_MEMORY_GB),$(shell expr $(LAB_HOST_MEMORY_GB) \* 1024),20480)
 
 MAAS_EXTRA = \
   -e 'caas_cluster_name=$(MAAS_CLUSTER_NAME)' \

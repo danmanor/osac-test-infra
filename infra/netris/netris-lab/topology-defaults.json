@@ -8,5 +8,9 @@
   "switch_memory_gb": 8,
   "softgate_memory_gb": 8,
   "ocp_memory_gb": 64,
-  "host_memory_gb": 8
+  "host_memory_gb": 8,
+  "switch_vcpu": 4,
+  "softgate_vcpu": 2,
+  "ocp_vcpu": 20,
+  "host_vcpu": 4
 }

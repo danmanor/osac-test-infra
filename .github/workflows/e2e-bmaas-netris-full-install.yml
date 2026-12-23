@@ -87,6 +87,26 @@ on:
         required: false
         type: string
         default: ""
+      lab-switch-vcpu:
+        description: "vCPUs of each switch (1-8)"
+        required: false
+        type: string
+        default: ""
+      lab-softgate-vcpu:
+        description: "vCPUs of each softgate (1-8)"
+        required: false
+        type: string
+        default: ""
+      lab-ocp-vcpu:
+        description: "vCPUs of the OCP node (8-64)"
+        required: false
+        type: string
+        default: ""
+      lab-host-vcpu:
+        description: "vCPUs of each bare metal host (2-16)"
+        required: false
+        type: string
+        default: ""
       instance-type:
         description: "EC2 instance type"
         required: false
@@ -257,10 +277,11 @@ jobs:
       # checkout can be a branch from before the script existed.
       - name: Validate lab topology
         if: >-
-          format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}', inputs.lab-spines, inputs.lab-leaves, inputs.lab-general-softgates,
+          format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}', inputs.lab-spines, inputs.lab-leaves, inputs.lab-general-softgates,
           inputs.lab-snat-softgates, inputs.lab-servers, inputs.lab-oob,
           inputs.lab-switch-memory-gb, inputs.lab-softgate-memory-gb, inputs.lab-ocp-memory-gb,
-          inputs.lab-host-memory-gb) != ''
+          inputs.lab-host-memory-gb, inputs.lab-switch-vcpu, inputs.lab-softgate-vcpu, inputs.lab-ocp-vcpu,
+          inputs.lab-host-vcpu) != ''
         shell: bash
         env:
           LAB_SPINES: ${{ inputs.lab-spines }}
@@ -273,6 +294,10 @@ jobs:
           LAB_SOFTGATE_MEMORY_GB: ${{ inputs.lab-softgate-memory-gb }}
           LAB_OCP_MEMORY_GB: ${{ inputs.lab-ocp-memory-gb }}
           LAB_HOST_MEMORY_GB: ${{ inputs.lab-host-memory-gb }}
+          LAB_SWITCH_VCPU: ${{ inputs.lab-switch-vcpu }}
+          LAB_SOFTGATE_VCPU: ${{ inputs.lab-softgate-vcpu }}
+          LAB_OCP_VCPU: ${{ inputs.lab-ocp-vcpu }}
+          LAB_HOST_VCPU: ${{ inputs.lab-host-vcpu }}
           DEPLOY_SUITE: ${{ inputs.deploy-suite }}
           TEST_SUITE: ${{ inputs.test-suite }}
         run: >-
@@ -436,6 +461,10 @@ jobs:
       LAB_SOFTGATE_MEMORY_GB: ${{ inputs.lab-softgate-memory-gb }}
       LAB_OCP_MEMORY_GB: ${{ inputs.lab-ocp-memory-gb }}
       LAB_HOST_MEMORY_GB: ${{ inputs.lab-host-memory-gb }}
+      LAB_SWITCH_VCPU: ${{ inputs.lab-switch-vcpu }}
+      LAB_SOFTGATE_VCPU: ${{ inputs.lab-softgate-vcpu }}
+      LAB_OCP_VCPU: ${{ inputs.lab-ocp-vcpu }}
+      LAB_HOST_VCPU: ${{ inputs.lab-host-vcpu }}
       LAB_TEST_SUITE: ${{ inputs.test-suite }}
     outputs:
       result: ${{ steps.test.outcome == 'success' && 'PASSED' || 'FAILED' }}
