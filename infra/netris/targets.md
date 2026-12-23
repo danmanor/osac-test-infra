@@ -528,8 +528,8 @@ catalog and `all.yml` list different keys.
 | `bmc_net_host_ip` | `10.99.0.1` | other keys in `all.yml` only |
 | `bmc_net_ocp_ip` | `10.99.0.254` | `prep-osac`, `reserve-ocp-bmc`, `setup-bmaas`, `setup-bmc` |
 | `bmc_net_cidr` | `10.99.0.0/24` | `prep-osac` |
-| `bmc_net_dhcp_start` | `10.99.0.10` | none (kept as an override point) |
-| `bmc_net_dhcp_end` | `10.99.0.50` | none (kept as an override point) |
+| `bmc_net_dhcp_start` | `10.99.0.10` | `cloudsim` |
+| `bmc_net_dhcp_end` | `10.99.0.199` | `cloudsim`; must stay below `bmc_net_ocp_ip` |
 | `sushy_tools_ip` | `{{ bmc_net_host_ip }}` | `setup-bmaas`, `setup-bmc` |
 | `sushy_tools_port` | `8000` | `setup-bmaas`, `setup-bmc` |
 | `sushy_tools_config_dir` | `/etc/sushy-tools` | `gather-bmaas`, `setup-bmc` |

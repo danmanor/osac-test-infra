@@ -193,7 +193,7 @@ bmc_net_host_ip: "10.99.0.1"
 bmc_net_ocp_ip: "10.99.0.254"
 bmc_net_cidr: "10.99.0.0/24"
 bmc_net_dhcp_start: "10.99.0.10"
-bmc_net_dhcp_end: "10.99.0.50"
+bmc_net_dhcp_end: "10.99.0.199"
 
 # ── sushy-tools (shared infrastructure) ──────────────────────────────
 sushy_tools_ip: "{{ bmc_net_host_ip }}"
