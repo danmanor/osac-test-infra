@@ -6,12 +6,12 @@
 # Device counts: each LAB_* environment variable, or its value in
 # topology-defaults.json. infra/netris/scripts/lab_topology.py holds the rules.
 _lab_defaults: "{{ lookup('file', (netris_lab_dir | default(inventory_dir ~ '/..')) ~ '/topology-defaults.json') | from_json }}"
-lab_spines: "{{ lookup('env', 'LAB_SPINES') | default(_lab_defaults.spines, true) | int }}"
-lab_leaves: "{{ lookup('env', 'LAB_LEAVES') | default(_lab_defaults.leaves, true) | int }}"
-lab_general_softgates: "{{ lookup('env', 'LAB_GENERAL_SOFTGATES') | default(_lab_defaults.general_softgates, true) | int }}"
-lab_snat_softgates: "{{ lookup('env', 'LAB_SNAT_SOFTGATES') | default(_lab_defaults.snat_softgates, true) | int }}"
-lab_servers: "{{ lookup('env', 'LAB_SERVERS') | default(_lab_defaults.servers, true) | int }}"
-lab_oob: "{{ lookup('env', 'LAB_OOB') | default(_lab_defaults.oob, true) | int }}"
+lab_spines: "{{ lookup('env', 'LAB_SPINES') | trim | default(_lab_defaults.spines, true) | int }}"
+lab_leaves: "{{ lookup('env', 'LAB_LEAVES') | trim | default(_lab_defaults.leaves, true) | int }}"
+lab_general_softgates: "{{ lookup('env', 'LAB_GENERAL_SOFTGATES') | trim | default(_lab_defaults.general_softgates, true) | int }}"
+lab_snat_softgates: "{{ lookup('env', 'LAB_SNAT_SOFTGATES') | trim | default(_lab_defaults.snat_softgates, true) | int }}"
+lab_servers: "{{ lookup('env', 'LAB_SERVERS') | trim | default(_lab_defaults.servers, true) | int }}"
+lab_oob: "{{ lookup('env', 'LAB_OOB') | trim | default(_lab_defaults.oob, true) | int }}"
 gpu_server_count: "{{ lab_servers | int }}"  # the first one is the OCP node
 gpu_server_hostname: "hgx"
 site_name: "Datacenter-1"
@@ -134,12 +134,12 @@ apt_repo: "main"
 hypers_ssh_user: "root"
 
 # --- VM Resources ---
-switch_vcpu: "{{ lookup('env', 'LAB_SWITCH_VCPU') | default(_lab_defaults.switch_vcpu, true) | int }}"
-switch_memory: "{{ lookup('env', 'LAB_SWITCH_MEMORY_GB') | default(_lab_defaults.switch_memory_gb, true) | int * 1024 }}"  # MB
+switch_vcpu: "{{ lookup('env', 'LAB_SWITCH_VCPU') | trim | default(_lab_defaults.switch_vcpu, true) | int }}"
+switch_memory: "{{ lookup('env', 'LAB_SWITCH_MEMORY_GB') | trim | default(_lab_defaults.switch_memory_gb, true) | int * 1024 }}"  # MB
 server_vcpu: 1
 server_memory: 1024              # MB
-softgate_vcpu: "{{ lookup('env', 'LAB_SOFTGATE_VCPU') | default(_lab_defaults.softgate_vcpu, true) | int }}"
-softgate_memory: "{{ lookup('env', 'LAB_SOFTGATE_MEMORY_GB') | default(_lab_defaults.softgate_memory_gb, true) | int * 1024 }}"  # MB
+softgate_vcpu: "{{ lookup('env', 'LAB_SOFTGATE_VCPU') | trim | default(_lab_defaults.softgate_vcpu, true) | int }}"
+softgate_memory: "{{ lookup('env', 'LAB_SOFTGATE_MEMORY_GB') | trim | default(_lab_defaults.softgate_memory_gb, true) | int * 1024 }}"  # MB
 
 # --- SSH keys (leave empty to auto-detect from /root/.ssh/id_rsa.pub) ---
 ssh_auth_keys: []

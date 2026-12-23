@@ -939,10 +939,11 @@ func createVM(ctx *pulumi.Context, provider *libvirt.Provider, name string, hype
 
 	options := []pulumi.ResourceOption{pulumi.Provider(provider)}
 	if !start {
-		// Ironic owns its power once the host is in use, so a change of it is not a
-		// difference to correct. The provider still starts a VM that it updates for
-		// another reason.
-		options = append(options, pulumi.IgnoreChanges([]string{"running"}))
+		// Ironic owns its power once the host is in use, so neither its power nor its
+		// autostart is a difference to correct: the provider starts a VM that is off
+		// whenever it updates it. An update for another reason still does. On creation
+		// the provider starts it for a moment and stops it; its disk is replaced later.
+		options = append(options, pulumi.IgnoreChanges([]string{"running", "autostart"}))
 	}
 	domain, err := libvirt.NewDomain(ctx, fmt.Sprintf("%s-%s", hyperName, name), domainArgs, options...)
 	return domain, err

@@ -4,8 +4,8 @@ ew_fabric_enable: 0
 # Device counts: each LAB_* environment variable, or its value in
 # topology-defaults.json. infra/netris/scripts/lab_topology.py holds the rules.
 _lab_defaults: "{{ lookup('file', netris_lab_dir ~ '/topology-defaults.json') | from_json }}"
-lab_leaves: "{{ lookup('env', 'LAB_LEAVES') | default(_lab_defaults.leaves, true) | int }}"
-lab_servers: "{{ lookup('env', 'LAB_SERVERS') | default(_lab_defaults.servers, true) | int }}"
+lab_leaves: "{{ lookup('env', 'LAB_LEAVES') | trim | default(_lab_defaults.leaves, true) | int }}"
+lab_servers: "{{ lookup('env', 'LAB_SERVERS') | trim | default(_lab_defaults.servers, true) | int }}"
 # Every server but the first, which is the OCP node: h01, h02, ...
 lab_bare_metal_hosts: >-
   {{ range(1, lab_servers | int) | map('regex_replace', '^(.)$', '0\1') | map('regex_replace', '^', 'hgx-pod00-su0-h') | list }}
@@ -29,8 +29,8 @@ vm_root_password: "netris"
 
 # OCP Server VM
 ocp_vm_name_pattern: "hgx-pod00-su0-h00"
-ocp_server_vcpu: "{{ lookup('env', 'LAB_OCP_VCPU') | default(_lab_defaults.ocp_vcpu, true) | int }}"
-ocp_server_memory_gb: "{{ lookup('env', 'LAB_OCP_MEMORY_GB') | default(_lab_defaults.ocp_memory_gb, true) | int }}"
+ocp_server_vcpu: "{{ lookup('env', 'LAB_OCP_VCPU') | trim | default(_lab_defaults.ocp_vcpu, true) | int }}"
+ocp_server_memory_gb: "{{ lookup('env', 'LAB_OCP_MEMORY_GB') | trim | default(_lab_defaults.ocp_memory_gb, true) | int }}"
 ocp_install_disk_gb: 300
 ocp_lvm_disk_gb: 300
 
@@ -213,8 +213,8 @@ bmaas_vm_patterns: "{{ lab_bare_metal_hosts }}"
 # Cloudsim numbers the servers from 192.168.16.2 (the OCP node).
 bmaas_ssh_hosts: >-
   {{ dict(lab_bare_metal_hosts | zip(range(3, lab_servers | int + 2) | map('regex_replace', '^', '192.168.16.'))) }}
-bmaas_vm_vcpu: "{{ lookup('env', 'LAB_HOST_VCPU') | default(_lab_defaults.host_vcpu, true) | int }}"
-bmaas_vm_memory_mb: "{{ lookup('env', 'LAB_HOST_MEMORY_GB') | default(_lab_defaults.host_memory_gb, true) | int * 1024 }}"
+bmaas_vm_vcpu: "{{ lookup('env', 'LAB_HOST_VCPU') | trim | default(_lab_defaults.host_vcpu, true) | int }}"
+bmaas_vm_memory_mb: "{{ lookup('env', 'LAB_HOST_MEMORY_GB') | trim | default(_lab_defaults.host_memory_gb, true) | int * 1024 }}"
 bmaas_vm_disk_gb: 50
 bmaas_bmh_namespace: "host-inventory"
 # Stable BMH profile label; the default BMIT selects hosts with this value.

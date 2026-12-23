@@ -29,13 +29,13 @@ def role_task(path: str, name: str) -> dict:
     return next(task for task in tasks if task.get("name") == name)
 
 
-def render(running_vms: int = 99, **counts: int) -> dict:
-    """The values the roles see for a lab of this size, on a host with this many running VMs."""
+def render(running: tuple[str, ...] = (), **counts: object) -> dict:
+    """The values the roles see for a lab of this size, on a host where these VMs run."""
     vm_check = role_task("cloudsim/tasks/main.yml", "Verify VMs are running")
-    vm_check |= {"shell": f"echo {running_vms}", "ignore_errors": True}
+    vm_check |= {"shell": "printf '%s\\n' " + " ".join(running), "ignore_errors": True}
     result = {
         "softgates": "{{ softgates }}",
-        "vm_check_failed": "{{ vm_count is failed }}",
+        "vm_check_failed": "{{ running_vms is failed }}",
         "bmaas_hosts": "{{ bmaas_vm_patterns }}",
         "caas_hosts": "{{ caas_worker_vm_patterns }}",
         "ssh_hosts": "{{ bmaas_ssh_hosts }}",
@@ -85,6 +85,7 @@ def render(running_vms: int = 99, **counts: int) -> dict:
         rendered = json.loads((Path(tmp) / "result.json").read_text(encoding="utf-8"))
         pairs = re.findall(r"^\s*([\w-]+)\s*=\s*(.+?)\s*$", (Path(tmp) / "tfvars").read_text(), re.M)
         pulumi = yaml.safe_load((Path(tmp) / "pulumi.yml").read_text(encoding="utf-8"))["config"]
+        del pulumi["netris-air:vm_root_password_hash"]  # salted: different every time
         return rendered | {"tfvars": dict(pairs), "pulumi": pulumi}
 
 
@@ -187,17 +188,21 @@ class RenderTest(unittest.TestCase):
         )
 
     def test_vm_check_wants_every_vm_that_is_not_a_bare_metal_host(self) -> None:
-        # spines + leaves + oob + softgates + the OCP node + mgmt-server + isp-server.
         # Bare metal hosts can be off: Ironic owns their power in a lab that is in use.
-        cases = [
-            (counts, running, running < wanted)
-            for counts, wanted in (({}, 11), ({"oob": 1}, 12), (COMPACT, 7), ({**COMPACT, "servers": 1}, 7))
-            for running in (wanted, wanted - 1)
-        ]
+        # One that runs must not stand in for a VM that does not.
+        hosts = ("hgx-pod00-su0-h01", "hgx-pod00-su0-h02")
+        cases = []
+        for counts, wanted in (({}, 11), ({"oob": 1}, 12), (COMPACT, 7), ({**COMPACT, "servers": 3}, 7)):
+            vms = tuple(f"vm-{number}" for number in range(wanted))
+            cases += [(counts, vms, False), (counts, vms[1:] + hosts, True)]
         with ThreadPoolExecutor(max_workers=3) as pool:
-            labs = pool.map(lambda case: render(running_vms=case[1], **case[0]), cases)
+            labs = pool.map(lambda case: render(case[1], **case[0]), cases)
             for (counts, running, fails), lab in zip(cases, labs, strict=True):
-                self.assertEqual(lab["vm_check_failed"], fails, f"{counts}: {running} running")
+                self.assertEqual(lab["vm_check_failed"], fails, f"{counts}: {running}")
+
+    def test_blank_values_keep_the_default(self) -> None:
+        defaults = json.loads((NETRIS / "netris-lab/topology-defaults.json").read_text(encoding="utf-8"))
+        self.assertEqual(render(**dict.fromkeys(defaults, " ")), render())
 
 
 if __name__ == "__main__":
