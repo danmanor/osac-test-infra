@@ -185,6 +185,8 @@ The PR E2E commands use the same split:
 | `OSAC_PULL_SECRET_PATH` | `/root/pull-secret` | Remote pull-secret path used by deployment roles and written to `.env.infra`; `deploy-jump` copies the local source file to this path. |
 | `OSAC_PROFILE` | derived | Not an override. The backend derives `caas-ci`, `vmaas-ci`, `bmaas-ci`, or `full-ci` from `DEPLOY_SUITE` and rejects a command-line override. |
 | `OSAC_MONO_DIR` | `/opt/osac` | Root `test-<suite>` targets: the OSAC mono-repo checkout that pytest runs in. |
+| `LAB_SPINES`, `LAB_LEAVES`, `LAB_GENERAL_SOFTGATES`, `LAB_SNAT_SOFTGATES`, `LAB_SERVERS`, `LAB_OOB` | empty | Device counts of the lab; empty keeps the default. See README "Lab topology". Use the same values for every target of one lab. |
+| `LAB_TEST_SUITE` | empty | Suite whose server minimum applies when it is not the deploy suite (`bmaas-sanity`). |
 | `BARE_METAL_SERVICES` | derived | Ansible `bare_metal_services`: true for `caas`, `maas`, `bmaas` and `full`, false for `vmaas`. |
 | `OSAC_TEST_TENANT_NAME` | `tenant1` | Tenant that the CaaS, MaaS and BMaaS setup and deploy targets use. |
 | `CAAS_*`, `MAAS_*` | see below | CaaS and MaaS worker, image and template settings. |
@@ -375,6 +377,10 @@ catalog and `all.yml` list different keys.
 |---|---|---|
 | `netris_lab_dir` | `{{ inventory_dir }}/../netris-lab` | `connectivity playbook`, `deploy-infra`, `deploy-ocp playbook`, `destroy-full playbook`, `destroy-infra`, `destroy-setup playbook`, `gather-caas playbook`, `gather-infra`, `setup-infra` |
 | `ew_fabric_enable` | `0` | `deploy-infra`, `netris-lab` |
+| `_lab_defaults` | `netris-lab/topology-defaults.json` | `inventory`, `netris-lab` |
+| `lab_leaves` | `LAB_LEAVES` or its default | `inventory`, `netris-lab` |
+| `lab_servers` | `LAB_SERVERS` or its default | `inventory`, `netris-lab` |
+| `lab_bare_metal_hosts` | `hgx-pod00-su0-h01` to the last server | `inventory` |
 | `dns_server` | `8.8.8.8` | `configure-netris`, `netris-lab`, `prep-osac`, `prepare-caas-network`, `restore-ocp` |
 | `netris_username` | `netris` | `access-doc`, `netris-lab`, `prep-osac` |
 | `netris_password` | `config` `netris_password`, then `NETRIS_PASSWORD` | `access-doc`, `deploy-infra`, `force-destroy-caas`, `gather-infra`, `netris-lab`, `prep-osac` |
@@ -454,8 +460,8 @@ catalog and `all.yml` list different keys.
 | `ingress_forward_port` | `9444` | `access-doc`, `ingress-forward`, `prep-osac` |
 | `ocp_underlay_enabled` | `false` | `Makefile`, `configure-cudn-evpn`, `configure-netris`, `deploy-infra`, `netris-lab`, `setup-vmaas playbook` |
 | `ocp_underlay_server_port` | `eth10` | `configure-netris`, `deploy-infra` |
-| `ocp_underlay_leaf_index` | `1` | `configure-cudn-evpn`, `deploy-infra`, `netris-lab` |
-| `ocp_underlay_leaf_port` | `swp1s0` | `deploy-infra` |
+| `ocp_underlay_leaf_index` | `1` (`0` with one leaf) | `configure-cudn-evpn`, `deploy-infra`, `netris-lab` |
+| `ocp_underlay_leaf_port` | `swp1s0` (`swp1s1` with one leaf) | `deploy-infra` |
 | `ocp_underlay_p2p_cidr` | `192.0.2.0/30` | `configure-cudn-evpn`, `deploy-infra`, `netris-lab`, `setup-vmaas playbook` |
 | `ocp_underlay_ocp_asn` | `4209999999` | `configure-cudn-evpn`, `deploy-infra`, `netris-lab` |
 | `osac_external_ip_pool_cidr` | `198.51.100.24/29` | `create-caas`, `deploy-infra`, `lab-external-ip-pool`, `prepare-osac-e2e-tenant`, `setup-bmaas`, `setup-vmaas playbook` |

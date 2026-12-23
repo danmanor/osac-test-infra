@@ -25,9 +25,11 @@ and Ansible variable mapping, see the [Netris target and option reference](targe
 The [netris-lab](https://github.com/danmanor/netris-lab) deploys a full simulated Spectrum-X GPU cluster network on a single bare-metal host using KVM/libvirt:
 
 - **Netris controller** on K3s — manages all network devices via REST/gRPC API
-- **~13 switch VMs** (Cumulus Linux) — leaf/spine fabric for North-South connectivity
+- **5 switch VMs** (Cumulus Linux) — leaf/spine fabric for North-South connectivity
 - **4 softgate VMs** — provide NAT/L4LB and BGP peering for internet access
 - **4 server VMs** (hgx-00 to hgx-03) — simulated GPU servers, managed by Netris
+
+These are the default counts; a run can ask for others, see [Lab topology](#lab-topology).
 
 This repo takes the first server (hgx-00), resizes it for OCP, configures Netris networking (VPC, VNet, Subnet), and installs OpenShift SNO on it using the Assisted Installer. CaaS and MaaS use the remaining three servers as BMaaS-managed worker VMs. BMaaS provides the BareMetalHosts; the OSAC cluster order provisions and assigns only the requested worker count.
 
@@ -74,6 +76,40 @@ operators differ per scenario too — MCE and Metal3 add ~2 vCPU / ~8 GiB of req
 64 GiB SNO that KubeVirt already fills — and a live lab **cannot** be flipped from one scenario to
 another (the fulfillment service refuses to enable CaaS/BMaaS once VirtualNetworks exist), so size
 for the scenario before the first install.
+
+## Lab topology
+
+Each lab chooses how many devices it is built from, with one environment variable per item. A
+variable that is not set keeps its default from `netris-lab/topology-defaults.json`.
+
+- **Make:** `LAB_SPINES=1 LAB_LEAVES=1 LAB_OOB=0 make e2e INFRA=netris DEPLOY_SUITE=vmaas`. Every later
+  target of that lab needs the same values, so `export` them. Changing the counts of a running lab is
+  not supported: destroy it first.
+- **Workflows:** the inputs `lab-spines`, `lab-leaves`, `lab-general-softgates`, `lab-snat-softgates`,
+  `lab-servers` and `lab-oob` of the VMaaS, BMaaS and CaaS Netris workflows. A caller sets its own, for
+  example `lab-leaves: "1"`; its manual dispatch has the same inputs.
+
+| Variable | Default | Allowed | Why |
+|---|---|---|---|
+| `LAB_SPINES` | 2 | 1-2 | A leaf has room for the uplinks of two spines; the next port belongs to the ISP |
+| `LAB_LEAVES` | 2 | 1, 2, 4 | A server uses a pair of leaves, or two ports of the only leaf |
+| `LAB_GENERAL_SOFTGATES` | 2 | 1-3 | They carry DNAT and ExternalIPs |
+| `LAB_SNAT_SOFTGATES` | 2 | 1-3 | They carry all SNAT, which the OCP node needs to pull images |
+| `LAB_SERVERS` | 4 | 1-16 | The first one is the OCP node, the others are the bare metal hosts |
+| `LAB_OOB` | 1 | 0-1 | `0` leaves out the out-of-band switches; `1` adds one per four servers |
+
+Rules between the counts:
+
+- At most 4 softgates in total: each needs one of the four ISP ports on `ns-leaf-0`.
+- With 4 leaves, `LAB_SERVERS` must be even: servers divide evenly over the leaf pairs.
+- The suite needs enough servers, the OCP node included: `vmaas` 1, `stretched` and `caas` 2,
+  `maas` 3, `bmaas`, `bmaas-sanity` and `full` 4. A CaaS cluster with more than one worker needs one more
+  server per worker.
+- `ocp_evpn_bgp_active_backup` needs at least 2 leaves.
+
+`scripts/lab_topology.py` enforces them (the last one is checked by `deploy-infra`): in the
+workflows before a server is rented, and in `setup-infra` and `deploy-infra`. With one leaf,
+nothing tests VXLAN between leaves, and with one softgate of a role there is no failover.
 
 ## Quick Start
 

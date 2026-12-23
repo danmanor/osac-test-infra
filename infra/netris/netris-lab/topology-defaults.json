@@ -1,0 +1,8 @@
+{
+  "spines": 2,
+  "leaves": 2,
+  "general_softgates": 2,
+  "snat_softgates": 2,
+  "servers": 4,
+  "oob": 1
+}

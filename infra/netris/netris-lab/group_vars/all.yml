@@ -3,7 +3,16 @@
 # ============================================================
 
 # --- Lab Scale ---
-gpu_server_count: 4                     # minimum 1; EW fabric clamps leaf/spine counts to >= 1
+# Device counts: each LAB_* environment variable, or its value in
+# topology-defaults.json. infra/netris/scripts/lab_topology.py holds the rules.
+_lab_defaults: "{{ lookup('file', (netris_lab_dir | default(inventory_dir ~ '/..')) ~ '/topology-defaults.json') | from_json }}"
+lab_spines: "{{ lookup('env', 'LAB_SPINES') | default(_lab_defaults.spines, true) | int }}"
+lab_leaves: "{{ lookup('env', 'LAB_LEAVES') | default(_lab_defaults.leaves, true) | int }}"
+lab_general_softgates: "{{ lookup('env', 'LAB_GENERAL_SOFTGATES') | default(_lab_defaults.general_softgates, true) | int }}"
+lab_snat_softgates: "{{ lookup('env', 'LAB_SNAT_SOFTGATES') | default(_lab_defaults.snat_softgates, true) | int }}"
+lab_servers: "{{ lookup('env', 'LAB_SERVERS') | default(_lab_defaults.servers, true) | int }}"
+lab_oob: "{{ lookup('env', 'LAB_OOB') | default(_lab_defaults.oob, true) | int }}"
+gpu_server_count: "{{ lab_servers | int }}"  # the first one is the OCP node
 gpu_server_hostname: "hgx"
 site_name: "Datacenter-1"
 ew_fabric_enable: 0                     # 0 to disable East-West fabric (NS-only mode)
@@ -88,22 +97,25 @@ ew_fabric_server_subnets:
 
 ns_fabric:
   enable: 1
-  leaf_count: 2
+  leaf_count: "{{ lab_leaves | int }}"
   leaf_port_count: 64
   leaf_port_breakout: 4
   leaf_to_spine_link_count: 4
   leaf_to_spine_start_port: 192
-  oob_leaf_count: 1
+  # One out-of-band leaf per oob_gpu_per_switch servers.
+  oob_leaf_count: "{{ (lab_oob | int) * ((lab_servers | int + 3) // 4) }}"
   oob_first_gpu_port: 0
   oob_gpu_per_switch: 4
   oob_uplink_into_spine: 1
-  softgate_count: 4
-  softgate_roles: '["general", "general", "snat", "snat"]'
+  softgate_count: "{{ lab_general_softgates | int + lab_snat_softgates | int }}"
+  # General softgates come first, as a JSON list.
+  softgate_roles: >-
+    {{ (['general'] * (lab_general_softgates | int) + ['snat'] * (lab_snat_softgates | int)) | to_json }}
   bgp_prefix_list_outbound: "permit 0.0.0.0/0 le 32"
-  softgate_leaf_list: "[0, 1]"
+  softgate_leaf_list: "[0, {{ [1, lab_leaves | int - 1] | min }}]"  # both links on the only leaf
   softgate_node_type: "softgate_hs"     # installer requires _hs to find the package; dpdk disabled post-install
   leaf_to_softgate_start_port: 176
-  spine_count: 2
+  spine_count: "{{ lab_spines | int }}"
   spine_port_count: 64
   spine_port_breakout: 4
   lo_subnet: "10.2.0.0/16"

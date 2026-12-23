@@ -37,6 +37,13 @@ LAB_VAST_SSH_HOST ?= centos@$(LAB_VAST_MGMT_IP)
 LAB_VAST_SSH_IDENTITY ?= /root/.ssh/lab-vast
 LAB_VAST_LOG_PATH ?= /var/log/osac-vast-clients.log
 
+# Device counts of the lab: LAB_SPINES, LAB_LEAVES, LAB_GENERAL_SOFTGATES,
+# LAB_SNAT_SOFTGATES, LAB_SERVERS and LAB_OOB, from the environment or the make
+# command line. Make passes both on to Ansible and to scripts/lab_topology.py,
+# which has the rules. Use the same values for every target of one lab.
+# LAB_TEST_SUITE names the suite that will run when it is not the deploy suite.
+LAB_TEST_SUITE ?=
+
 # Public Make inputs are translated here into Ansible variables. User
 # EXTRA_VARS comes first; backend-owned deployment context and path mappings
 # follow so each value has one canonical public input.
@@ -88,13 +95,16 @@ _check-osac-images:
 # Called by the root Makefile (make -C infra/netris <target>).
 # See infra/contract.md for the interface spec.
 
-deploy-setup: _check-osac-images
+_check-lab-topology:
+	@python3 scripts/lab_topology.py --deploy-suite '$(DEPLOY_SUITE)' --test-suite '$(LAB_TEST_SUITE)'
+
+deploy-setup: _check-lab-topology _check-osac-images
 	ansible-playbook playbooks/deploy-setup.yml $(ANSIBLE_EXTRA)
 
 # Backward compatibility alias
 setup-infra: deploy-setup
 
-deploy-infra: _check-osac-images
+deploy-infra: _check-lab-topology _check-osac-images
 	ansible-playbook playbooks/deploy-infra.yml $(ANSIBLE_EXTRA) $(VMAAS_UNDERLAY_EXTRA)
 
 # Additive lab storage endpoint (OSAC-8073). Safe to run against a live lab.
@@ -520,6 +530,7 @@ health-check:
 # ─── .PHONY ────────────────────────────────────────────────────────
 
 .PHONY: deploy \
+        _check-lab-topology \
         deploy-setup setup-infra deploy-infra deploy-storage verify-storage destroy-storage _storage-env capture-golden deploy-ocp deploy-osac _check-osac-images \
         vast-vip-routes netris-orphan-sweep clean-netris clean-vast setup-storage \
         golden-info build-golden push-golden \

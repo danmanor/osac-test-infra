@@ -38,7 +38,7 @@ make connectivity   # Re-run connectivity phase only
 
 All variables in `group_vars/all.yml`. Key knobs:
 
-- `gpu_server_count: 4` — number of GPU server VMs (1–32)
+- `lab_spines`, `lab_leaves`, `lab_general_softgates`, `lab_snat_softgates`, `lab_servers`, `lab_oob` — device counts, from the `LAB_*` environment variables or `topology-defaults.json`; they set `gpu_server_count` and the `ns_fabric` counts
 - `ew_fabric_enable: 0` — enable East-West leaf/spine fabric (0=NS-only, 1=full)
 - `connectivity_mode: "isolated"` — `isolated` (TEST-NET ranges, no real IPs) or `public` (real IPs, bridged interface)
 - `ns_fabric.*` — North-South fabric sizing (leaf/spine/softgate counts, port layout)

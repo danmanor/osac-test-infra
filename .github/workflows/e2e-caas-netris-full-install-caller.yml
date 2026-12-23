@@ -27,6 +27,33 @@ on:
         description: "Optional expected commit; a PR head mismatch fails the run"
         required: false
         default: ""
+      # Device counts of the lab. Empty keeps the default of
+      # infra/netris/netris-lab/topology-defaults.json; the rules are in
+      # infra/netris/scripts/lab_topology.py.
+      lab-spines:
+        description: "Spine switches (1-2)"
+        required: false
+        default: ""
+      lab-leaves:
+        description: "Leaf switches (1, 2 or 4)"
+        required: false
+        default: ""
+      lab-general-softgates:
+        description: "General softgates (1-3; at most 4 softgates in total)"
+        required: false
+        default: ""
+      lab-snat-softgates:
+        description: "SNAT softgates (1-3; at most 4 softgates in total)"
+        required: false
+        default: ""
+      lab-servers:
+        description: "Servers, the OCP node included (1-16)"
+        required: false
+        default: ""
+      lab-oob:
+        description: "1 adds the out-of-band switches, 0 leaves them out"
+        required: false
+        default: ""
       instance-type:
         description: "EC2 instance type -- curated allow-list, not free text, so a dispatch can't accidentally launch an unexpectedly expensive type."
         required: false
@@ -163,6 +190,12 @@ jobs:
     uses: ./.github/workflows/e2e-caas-netris-full-install.yml
     with:
       deploy-suite: caas
+      lab-spines: ${{ inputs.lab-spines || '' }}
+      lab-leaves: ${{ inputs.lab-leaves || '' }}
+      lab-general-softgates: ${{ inputs.lab-general-softgates || '' }}
+      lab-snat-softgates: ${{ inputs.lab-snat-softgates || '' }}
+      lab-servers: ${{ inputs.lab-servers || '' }}
+      lab-oob: ${{ inputs.lab-oob || '' }}
       instance-type: ${{ inputs.instance-type || 'c5n.metal' }}
       aws-region: ${{ inputs.aws-region || 'us-east-1' }}
       tooling-check-cmds: ${{ inputs.tooling-check-cmds || 'dnf install -y ansible-core python3-pip make podman; /usr/bin/python3 -m pip install --ignore-installed ansible; command -v ansible-playbook; command -v make; command -v podman' }}
