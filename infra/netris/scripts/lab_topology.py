@@ -5,11 +5,12 @@
 
 Each count has its own environment variable: LAB_SPINES, LAB_LEAVES,
 LAB_GENERAL_SOFTGATES, LAB_SNAT_SOFTGATES, LAB_SERVERS and LAB_OOB. So does each
-size: LAB_<VM>_MEMORY_GB and LAB_<VM>_VCPU, for SWITCH, SOFTGATE, OCP and HOST. An unset or empty one keeps its value from netris-lab/topology-defaults.json. This file is
-the only place with the rules. The Netris workflows run it before they rent a
-server and the Makefile runs it before it changes the host. It prints the
-resulting topology, or every broken rule and exits 1. Only the standard library:
-the CI orchestrator runs it.
+size: LAB_<VM>_MEMORY_GB and LAB_<VM>_VCPU, for SWITCH, SOFTGATE, OCP and HOST.
+An unset or empty one keeps its value from netris-lab/topology-defaults.json.
+This file is the only place with the rules. The Netris workflows run it before
+they rent a server and the Makefile runs it before it changes the host. It
+prints the resulting topology, or every broken rule and exits 1. Only the
+standard library: the CI orchestrator runs it.
 """
 
 from __future__ import annotations
