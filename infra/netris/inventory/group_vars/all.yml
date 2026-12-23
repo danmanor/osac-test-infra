@@ -4,8 +4,8 @@ ew_fabric_enable: 0
 # Device counts: each LAB_* environment variable, or its value in
 # topology-defaults.json. infra/netris/scripts/lab_topology.py holds the rules.
 _lab_defaults: "{{ lookup('file', netris_lab_dir ~ '/topology-defaults.json') | from_json }}"
-lab_leaves: "{{ lookup('env', 'LAB_LEAVES') | default(_lab_defaults.leaves, true) | int }}"
-lab_servers: "{{ lookup('env', 'LAB_SERVERS') | default(_lab_defaults.servers, true) | int }}"
+lab_leaves: "{{ lookup('env', 'LAB_LEAVES') | trim | default(_lab_defaults.leaves, true) | int }}"
+lab_servers: "{{ lookup('env', 'LAB_SERVERS') | trim | default(_lab_defaults.servers, true) | int }}"
 # Every server but the first, which is the OCP node: h01, h02, ...
 lab_bare_metal_hosts: >-
   {{ range(1, lab_servers | int) | map('regex_replace', '^(.)$', '0\1') | map('regex_replace', '^', 'hgx-pod00-su0-h') | list }}

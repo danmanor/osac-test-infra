@@ -28,13 +28,13 @@ def role_task(path: str, name: str) -> dict:
     return next(task for task in tasks if task.get("name") == name)
 
 
-def render(running_vms: int = 99, **counts: int) -> dict:
-    """The values the roles see for a lab of this size, on a host with this many running VMs."""
+def render(running: tuple[str, ...] = (), **counts: object) -> dict:
+    """The values the roles see for a lab of this size, on a host where these VMs run."""
     vm_check = role_task("cloudsim/tasks/main.yml", "Verify VMs are running")
-    vm_check |= {"shell": f"echo {running_vms}", "ignore_errors": True}
+    vm_check |= {"shell": "printf '%s\\n' " + " ".join(running), "ignore_errors": True}
     result = {
         "softgates": "{{ softgates }}",
-        "vm_check_failed": "{{ vm_count is failed }}",
+        "vm_check_failed": "{{ running_vms is failed }}",
         "bmaas_hosts": "{{ bmaas_vm_patterns }}",
         "caas_hosts": "{{ caas_worker_vm_patterns }}",
         "ssh_hosts": "{{ bmaas_ssh_hosts }}",
@@ -161,11 +161,20 @@ class RenderTest(unittest.TestCase):
         )
 
     def test_vm_check_wants_every_vm_that_is_not_a_bare_metal_host(self) -> None:
-        # spines + leaves + oob + softgates + the OCP node + mgmt-server + isp-server.
         # Bare metal hosts can be off: Ironic owns their power in a lab that is in use.
-        for counts, wanted in (({}, 11), ({"oob": 1}, 12), (COMPACT, 7), ({**COMPACT, "servers": 1}, 7)):
-            self.assertFalse(render(running_vms=wanted, **counts)["vm_check_failed"], counts)
-            self.assertTrue(render(running_vms=wanted - 1, **counts)["vm_check_failed"], counts)
+        # One that runs must not stand in for a VM that does not.
+        hosts = ("hgx-pod00-su0-h01", "hgx-pod00-su0-h02")
+        for counts, wanted in (({}, 11), ({"oob": 1}, 12), (COMPACT, 7), ({**COMPACT, "servers": 3}, 7)):
+            vms = tuple(f"vm-{number}" for number in range(wanted))
+            self.assertFalse(render(vms, **counts)["vm_check_failed"], counts)
+            self.assertTrue(render(vms[1:] + hosts, **counts)["vm_check_failed"], counts)
+
+    def test_blank_counts_keep_the_default(self) -> None:
+        lab = render(
+            **dict.fromkeys(("spines", "leaves", "general_softgates", "snat_softgates", "servers", "oob"), " ")
+        )
+        self.assertEqual(tfvars(lab), tfvars(render()))
+        self.assertEqual(len(lab["bmaas_hosts"]), 3)
 
 
 if __name__ == "__main__":
