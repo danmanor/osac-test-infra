@@ -92,7 +92,7 @@ def tfvars(lab: dict) -> dict:
 
 
 class RenderTest(unittest.TestCase):
-    def test_default_lab_is_todays_lab(self) -> None:
+    def test_default_lab(self) -> None:
         lab = render()
         self.assertEqual(
             [(s["name"], s["mgmt_ip"], s["main_ip"], s["role"]) for s in lab["softgates"]],
@@ -111,7 +111,7 @@ class RenderTest(unittest.TestCase):
                 "softgate-count": 4,
                 "softgate-roles": ["general", "general", "snat", "snat"],
                 "softgate-leaf-list": [0, 1],
-                "oob-leaf-count": 1,
+                "oob-leaf-count": 0,
             },
         )
         hosts = ["hgx-pod00-su0-h01", "hgx-pod00-su0-h02", "hgx-pod00-su0-h03"]
@@ -122,6 +122,10 @@ class RenderTest(unittest.TestCase):
         )
         self.assertEqual(lab["dhcp_end"], "10.98.0.4")
         self.assertEqual(lab["underlay"], "1 swp1s0")
+
+    def test_out_of_band_switches_can_be_added(self) -> None:
+        for servers, switches in ((4, 1), (5, 2)):
+            self.assertEqual(tfvars(render(oob=1, servers=servers))["oob-leaf-count"], switches)
 
     def test_compact_lab(self) -> None:
         lab = render(**COMPACT)
@@ -176,7 +180,7 @@ class RenderTest(unittest.TestCase):
         # Bare metal hosts can be off: Ironic owns their power in a lab that is in use.
         cases = [
             (counts, running, running < wanted)
-            for counts, wanted in (({}, 12), (COMPACT, 7), ({**COMPACT, "servers": 1}, 7))
+            for counts, wanted in (({}, 11), ({"oob": 1}, 12), (COMPACT, 7), ({**COMPACT, "servers": 1}, 7))
             for running in (wanted, wanted - 1)
         ]
         with ThreadPoolExecutor(max_workers=3) as pool:

@@ -35,7 +35,7 @@ This repo takes the first server (hgx-00), resizes it for OCP, configures Netris
 
 ```
 Bare-metal host
-└── netris-lab (~15 VMs)
+└── netris-lab (~14 VMs)
     ├── Netris controller (K3s)
     ├── Switches (leaf/spine fabric)
     ├── Softgates (NAT → internet)
@@ -82,7 +82,7 @@ for the scenario before the first install.
 Each lab chooses how many devices it is built from, with one environment variable per item. A
 variable that is not set keeps its default from `netris-lab/topology-defaults.json`.
 
-- **Make:** `LAB_SPINES=1 LAB_LEAVES=1 LAB_OOB=0 make e2e INFRA=netris DEPLOY_SUITE=vmaas`. Every later
+- **Make:** `LAB_SPINES=1 LAB_LEAVES=1 make e2e INFRA=netris DEPLOY_SUITE=vmaas`. Every later
   target of that lab needs the same values, so `export` them. Changing the counts of a running lab is
   not supported: destroy it first.
 - **Workflows:** the inputs `lab-spines`, `lab-leaves`, `lab-general-softgates`, `lab-snat-softgates`,
@@ -97,7 +97,7 @@ variable that is not set keeps its default from `netris-lab/topology-defaults.js
 | `LAB_GENERAL_SOFTGATES` | 2 | 1-3 | They carry DNAT and ExternalIPs |
 | `LAB_SNAT_SOFTGATES` | 2 | 1-3 | They carry all SNAT, which the OCP node needs to pull images |
 | `LAB_SERVERS` | 4 | 1-16 | The first one is the OCP node, the others are the bare metal hosts, which stay off until the BMaaS setup |
-| `LAB_OOB` | 1 | 0-1 | `0` leaves out the out-of-band switches; `1` adds one per four servers |
+| `LAB_OOB` | 0 | 0-1 | `1` adds the out-of-band switches, one per four servers. No suite uses them |
 | `LAB_SWITCH_MEMORY_GB` | 8 | 2-16 | Memory of each switch |
 | `LAB_SOFTGATE_MEMORY_GB` | 8 | 2-16 | Memory of each softgate |
 | `LAB_OCP_MEMORY_GB` | 64 | 32-128 | Memory of the OCP node, with OSAC and the VMs of the VMaaS tests |
