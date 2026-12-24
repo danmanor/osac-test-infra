@@ -89,7 +89,7 @@ n=$(cat {root}/n 2>/dev/null || echo 0); echo $((n + 1)) > {root}/n
 
     def test_a_guest_that_stopped_reporting_is_not_counted_again(self) -> None:
         first, second = (domain("leaf", 8192, 7900, 5900, at=at) for at in (100, 130))
-        rows, _ = self.record(first, first, second, second)
+        rows, _ = self.record(first, first, first, second)  # restarted between the second and the third
         self.assertEqual(rows[1][4], "2")
 
     def test_a_failed_sample_does_not_end_the_recording(self) -> None:

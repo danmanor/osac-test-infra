@@ -23,7 +23,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-HEADER = ("vm", "configured_mib", "peak_used_mib", "guest_total_mib", "reports", "peak_at")
+HEADER = ("vm", "configured_mib", "peak_used_mib", "guest_total_mib", "reports", "peak_at", "last_report")
 
 
 def virsh(*args: str) -> str:
@@ -38,18 +38,18 @@ def read_table(path: Path) -> dict[str, list[str]]:
     return {row[0]: row for row in rows}
 
 
-def sample(peaks: dict[str, list[str]], last_report: dict[str, int], now: str) -> None:
+def sample(peaks: dict[str, list[str]], now: str) -> None:
     for block in virsh("domstats", "--balloon", "--list-running").split("Domain: ")[1:]:
         name = block.split("'")[1]
         stats = {key: int(value) for key, value in re.findall(r"balloon\.([\w-]+)=(\d+)", block)}
         configured = str(stats["maximum"] // 1024) if "maximum" in stats else "-"
         if name not in peaks or peaks[name][1] != configured:  # new, or resized: older figures say nothing
-            peaks[name] = [name, configured, "-", "-", "0", "-"]
+            peaks[name] = [name, configured, "-", "-", "0", "-", "0"]
         row = peaks[name]
         reported = stats.get("last-update", 0)
-        fresh = not reported or reported != last_report.get(name)
+        fresh = not reported or str(reported) != row[6]
         if "available" in stats and "usable" in stats and fresh:
-            last_report[name] = reported
+            row[6] = str(reported)
             row[4] = str(int(row[4]) + 1)
             used = (stats["available"] - stats["usable"]) // 1024
             if row[2] == "-" or used > int(row[2]):
@@ -68,11 +68,10 @@ def main() -> int:
     parser.add_argument("--samples", type=int, default=0, help="stop after this many (default: never)")
     args = parser.parse_args()
     peaks = read_table(args.table)
-    last_report: dict[str, int] = {}
     taken = 0
     while True:
         try:
-            sample(peaks, last_report, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))  # noqa: UP017 (the runner has Python 3.9)
+            sample(peaks, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))  # noqa: UP017 (the runner has Python 3.9)
         except (OSError, subprocess.SubprocessError) as error:
             print(f"vm_memory: {error}", file=sys.stderr, flush=True)
         rows = [HEADER, *(peaks[name] for name in sorted(peaks))]
