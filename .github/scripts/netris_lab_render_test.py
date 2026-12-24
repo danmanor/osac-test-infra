@@ -170,6 +170,45 @@ class RenderTest(unittest.TestCase):
             self.assertFalse(render(vms, **counts)["vm_check_failed"], counts)
             self.assertTrue(render(vms[1:] + hosts, **counts)["vm_check_failed"], counts)
 
+    def test_an_update_does_not_leave_a_host_on_that_was_off(self) -> None:
+        tasks = yaml.safe_load((ROLES / "cloudsim/tasks/main.yml").read_text(encoding="utf-8"))
+        names = [task["name"] for task in tasks]
+        before, after = "Find the bare metal hosts that are off", "Turn off the hosts that the update started"
+        self.assertEqual(
+            sorted((before, "Deploy cloudsim VMs", after), key=names.index), [before, "Deploy cloudsim VMs", after]
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            virsh = Path(tmp) / "virsh"
+            # h01 was off; the update started it. h02 is in use. An OCP node that is off is not ours to touch.
+            virsh.write_text(
+                f"""#!/bin/sh
+[ "$1" = list ] && {{ printf 'hgx-pod00-su0-h01\\nhgx-pod00-su0-h00\\nhgx-pod00-su0-h03\\n\\n'; exit 0; }}
+echo "$*" >> {tmp}/calls
+[ "$2" = hgx-pod00-su0-h03 ] && {{ echo "error: Requested operation is not valid: domain is not running" >&2; exit 1; }}
+exit 0
+""",
+                encoding="utf-8",
+            )
+            virsh.chmod(0o755)
+            hosts = [f"hgx-pod00-su0-h0{number}" for number in (1, 2, 3)]
+            play = {
+                "hosts": "localhost",
+                "connection": "local",
+                "gather_facts": False,
+                "vars": {"lab_bare_metal_hosts": hosts},
+                "tasks": [tasks[names.index(before)], tasks[names.index(after)]],
+            }
+            (Path(tmp) / "play.yml").write_text(json.dumps([play]), encoding="utf-8")
+            run = subprocess.run(
+                ["ansible-playbook", "-i", "localhost,", f"{tmp}/play.yml"],
+                env=os.environ | {"PATH": f"{tmp}:{os.environ['PATH']}"},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(run.returncode, 0, run.stdout[-1500:])
+            calls = (Path(tmp) / "calls").read_text(encoding="utf-8").split("\n")[:-1]
+            self.assertEqual(calls, ["destroy hgx-pod00-su0-h01", "destroy hgx-pod00-su0-h03"])
+
     def test_the_lab_on_its_own_knows_its_bare_metal_hosts(self) -> None:
         # `make deploy` in netris-lab does not read the parent's inventory.
         both = [
