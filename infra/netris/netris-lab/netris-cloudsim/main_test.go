@@ -511,6 +511,11 @@ func TestServerWaitsForTheNetrisRepositoryAndRetriesNetrisHnp(t *testing.T) {
 // code and output.
 func runSoftgateInstall(t *testing.T, exits ...int) (int, string) {
 	t.Helper()
+	return runSoftgateInstallIn(t, t.TempDir(), exits...)
+}
+
+func runSoftgateInstallIn(t *testing.T, root string, exits ...int) (int, string) {
+	t.Helper()
 	cloudInit := prepareCloudInitSG(sgCloudInitArgs(), false)
 	start := strings.Index(cloudInit, "    rc=1\n    for attempt in 1 2 3; do")
 	failed := `echo "netris-install: FAILED after 3 attempts" >&2`
@@ -524,7 +529,6 @@ func runSoftgateInstall(t *testing.T, exits ...int) (int, string) {
 		t.Fatal("softgate installer failure branch must end with fi")
 	}
 	block := cloudInit[start:end+fi+len("\n    fi\n")] + "    echo installed\n"
-	root := t.TempDir()
 	counter := filepath.Join(root, "count")
 	codes := make([]string, len(exits))
 	for i, c := range exits {
@@ -533,6 +537,9 @@ func runSoftgateInstall(t *testing.T, exits ...int) (int, string) {
 	stub := "n=$(cat " + counter + " 2>/dev/null || echo 0); n=$((n+1)); echo $n > " + counter +
 		"\nset -- " + strings.Join(codes, " ") + "\nshift $((n-1)); exit ${1:-0}\n"
 	script := strings.NewReplacer("/etc/resolv.conf", filepath.Join(root, "resolv.conf"),
+		"/tmp/ifupdown-generated-config", filepath.Join(root, "generated"),
+		"/etc/network/interfaces", filepath.Join(root, "interfaces"),
+		"/etc/cloud/cloud.cfg.d", root,
 		"sh /root/netris-install.sh", "sh "+filepath.Join(root, "install.sh"),
 		"sleep 30", "true").Replace(block)
 	if err := os.WriteFile(filepath.Join(root, "install.sh"), []byte(stub), 0o755); err != nil {
@@ -549,6 +556,67 @@ func runSoftgateInstall(t *testing.T, exits ...int) (int, string) {
 		t.Fatal(err)
 	}
 	return code, string(out)
+}
+
+// An installer run that fails after it installed the agent leaves the network settings it
+// generated in /tmp. The next run takes the node for an upgrade and does not activate them:
+// the softgate then rebooted without an address (run 51577367866).
+func TestSoftgateKeepsItsNetworkWhenARetryFinishesTheInstall(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, content string) {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(name string) string {
+		content, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(content)
+	}
+	write("generated", "iface ens4 inet dhcp\n")
+	write("interfaces", "iface lo inet loopback\n")
+	if code, out := runSoftgateInstallIn(t, root, 100, 0); code != 0 {
+		t.Fatalf("exit %d, output:\n%s", code, out)
+	}
+	if got := read("interfaces"); got != "iface ens4 inet dhcp\n" {
+		t.Fatalf("the generated network settings were not activated: %q", got)
+	}
+	if got := read("99-disable-network-config.cfg"); !strings.Contains(got, "config: disabled") {
+		t.Fatalf("cloud-init still manages the network: %q", got)
+	}
+
+	// The installer activated them itself: nothing is left in /tmp, and nothing is changed.
+	root = t.TempDir()
+	write("interfaces", "iface ens4 inet dhcp\n")
+	if code, out := runSoftgateInstallIn(t, root, 0); code != 0 {
+		t.Fatalf("exit %d, output:\n%s", code, out)
+	}
+	if got := read("interfaces"); got != "iface ens4 inet dhcp\n" {
+		t.Fatalf("active network settings were changed: %q", got)
+	}
+}
+
+// Without its network settings the softgate must not reboot: it would come up without an address.
+func TestSoftgateDoesNotRebootWithoutItsNetworkSettings(t *testing.T) {
+	for _, blocked := range []string{"interfaces", "99-disable-network-config.cfg"} {
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, "generated"), []byte("iface ens4 inet dhcp\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// Neither mv nor a redirection can replace a directory that holds a file of that name.
+		if err := os.MkdirAll(filepath.Join(root, blocked, "generated", "x"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		code, out := runSoftgateInstallIn(t, root, 100, 0, 0)
+		if code == 0 || strings.Contains(out, "installed\n") {
+			t.Errorf("%s: exit %d, output:\n%s", blocked, code, out)
+		}
+		if _, err := os.Stat(filepath.Join(root, "generated")); err != nil {
+			t.Errorf("%s: nothing left to retry the activation with: %v", blocked, err)
+		}
+	}
 }
 
 func TestSoftgateRetriesTheNetrisInstaller(t *testing.T) {
