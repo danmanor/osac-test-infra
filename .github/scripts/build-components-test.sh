@@ -36,7 +36,11 @@ case "$1" in
   build)
     sleep "${STUB_BUILD_SLEEP:-0}"
     echo "stub build output for $*"
-    [[ "$(grep -c '^podman build' "${STUB_LOG}")" -gt "${STUB_BUILD_FAILURES:-0}" ]] || exit 1
+    # Builds run at once: mkdir gives each failure to exactly one of them.
+    for n in $(seq 1 "${STUB_BUILD_FAILURES:-0}"); do
+      mkdir "${STUB_LOG}.failure-$n" 2> /dev/null && exit 1
+    done
+    [[ "$*" != *"${STUB_FAILING_TAG:-no such tag}"* ]] || exit 1
     exit "${STUB_PODMAN_RC:-0}"
     ;;
   image) exit "${STUB_IMAGE_INSPECT_RC:-0}" ;;
@@ -109,8 +113,9 @@ reset() {
   export GITHUB_OUTPUT="${WORK}/output-$1"
   rm -rf "${COMPONENT_STATE_DIR}"
   : > "${STUB_LOG}"
+  rm -rf "${STUB_LOG}".failure-*
   : > "${GITHUB_OUTPUT}"
-  unset STUB_FETCH_FAILURES STUB_BUILD_FAILURES STUB_PODMAN_RC STUB_BUILD_SLEEP STUB_PODMAN_PULL_RC STUB_IMAGE_INSPECT_RC
+  unset STUB_FAILING_TAG STUB_FETCH_FAILURES STUB_BUILD_FAILURES STUB_PODMAN_RC STUB_BUILD_SLEEP STUB_PODMAN_PULL_RC STUB_IMAGE_INSPECT_RC
   export COMPONENTS_JSON_INPUT='[]'
 }
 
@@ -168,6 +173,34 @@ test_build_fails_when_podman_fails() {
   run build
   [[ "${RC}" -ne 0 ]] || fail "expected a non-zero exit"
   [[ ! -e "${COMPONENT_STATE_DIR}/overrides.json" ]] || fail "overrides.json was written after a failed build"
+}
+
+test_build_runs_the_images_at_once() {
+  reset build_runs_the_images_at_once
+  export STUB_BUILD_SLEEP=2
+  local began=${SECONDS}
+  run build
+  assert_eq "${RC}" 0 "exit code (${OUT})"
+  [[ $((SECONDS - began)) -lt 8 ]] || fail "six 2s builds took $((SECONDS - began))s"
+  grep -qE '^Built osac_operator_image=localhost/component-1:777 in [0-9]+s$' <<<"${OUT}" || fail "no build time in the log: ${OUT}"
+}
+
+test_one_failed_image_fails_the_build() {
+  reset one_failed_image_fails_the_build
+  export STUB_FAILING_TAG=component-1:777
+  run build
+  [[ "${RC}" -ne 0 ]] || fail "expected a non-zero exit"
+  assert_contains "${OUT}" "::error::osac_operator_image did not build" "the failed image is named"
+  [[ ! -e "${COMPONENT_STATE_DIR}/overrides.json" ]] || fail "overrides.json was written after a failed build"
+}
+
+test_abort_prints_the_log_of_an_unfinished_image() {
+  reset abort_prints_the_log_of_an_unfinished_image
+  mkdir -p "${COMPONENT_STATE_DIR}"
+  echo "half a build" > "${COMPONENT_STATE_DIR}/component-0.log"
+  : > "${COMPONENT_STATE_DIR}/build.log"
+  run abort
+  assert_contains "${OUT}" "half a build" "log of the unfinished image"
 }
 
 test_build_retries_failed_downloads() {
@@ -367,6 +400,9 @@ test_build_rejects_unknown_image_key
 test_build_uses_venv_for_ansible_builder
 test_build_fails_when_podman_fails
 test_build_retries_failed_downloads
+test_build_runs_the_images_at_once
+test_one_failed_image_fails_the_build
+test_abort_prints_the_log_of_an_unfinished_image
 test_build_prepulls_and_retags_ubi_bases
 test_build_pulls_mirror_when_missing_locally
 test_build_falls_back_when_mirror_pull_fails

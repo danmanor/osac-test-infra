@@ -725,6 +725,10 @@ runcmd:
     # Installer hardcodes DNS to 1.1.1.1 — restore lab DNS
     echo 'nameserver {{ .dnsServer }}' > /etc/resolv.conf
 
+    # The agent takes the network over from networkd, which then never reports it
+    # online: every later boot waited for it for two minutes, and it failed.
+    systemctl mask systemd-networkd-wait-online.service
+
     reboot
 
 write_files:{{ template "aptMirrorLists" . }}
