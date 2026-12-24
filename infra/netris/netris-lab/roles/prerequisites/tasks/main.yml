@@ -96,7 +96,6 @@
 - name: Install required packages
   dnf:
     name:
-      - openvpn
       - socat
       - rsync
       - libxslt
@@ -337,7 +336,6 @@
         - "{{ public_bridge_name }}"
         - cni0
         - flannel.1
-        - tun0
         - lo
       ignore_errors: true
 

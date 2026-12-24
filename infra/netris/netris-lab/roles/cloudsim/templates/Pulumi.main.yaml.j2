@@ -8,6 +8,7 @@ config:
     - 127.0.0.1
   netris-air:hypers_ssh_user: {{ hypers_ssh_user }}
   netris-air:servers_gw: {{ servers_gw }}
+  netris-air:lab_host_ip: {{ mgmt_bridge_ip }}
   netris-air:switch_vcpu: {{ switch_vcpu }}
   netris-air:switch_memory: {{ switch_memory }}
   netris-air:server_vcpu: {{ server_vcpu }}
@@ -15,6 +16,7 @@ config:
   netris-air:softgate_vcpu: {{ softgate_vcpu }}
   netris-air:softgate_memory: {{ softgate_memory }}
   netris-air:apt_repo: {{ apt_repo }}
+  netris-air:stopped_vms: {{ lab_bare_metal_hosts | default([]) | to_json }}
   netris-air:sshAuthKeys:
 {% for key in ssh_auth_keys %}
     - {{ key }}

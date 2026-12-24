@@ -3,7 +3,7 @@
   set_fact:
     softgates: >-
       {%- set result = [] -%}
-      {%- for i in range(ns_fabric.softgate_count) -%}
+      {%- for i in range(ns_fabric.softgate_count | int) -%}
         {%- set _ = result.append({
           'name': 'ns-softgate-' ~ i,
           'mgmt_ip': '10.3.3.' ~ (i + 1),

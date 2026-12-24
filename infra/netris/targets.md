@@ -185,6 +185,8 @@ The PR E2E commands use the same split:
 | `OSAC_PULL_SECRET_PATH` | `/root/pull-secret` | Remote pull-secret path used by deployment roles and written to `.env.infra`; `deploy-jump` copies the local source file to this path. |
 | `OSAC_PROFILE` | derived | Not an override. The backend derives `caas-ci`, `vmaas-ci`, `bmaas-ci`, or `full-ci` from `DEPLOY_SUITE` and rejects a command-line override. |
 | `OSAC_MONO_DIR` | `/opt/osac` | Root `test-<suite>` targets: the OSAC mono-repo checkout that pytest runs in. |
+| `LAB_SPINES`, `LAB_LEAVES`, `LAB_GENERAL_SOFTGATES`, `LAB_SNAT_SOFTGATES`, `LAB_SERVERS`, `LAB_OOB` | empty | Device counts of the lab; empty keeps the default. See README "Lab topology". Use the same values for every target of one lab. |
+| `LAB_TEST_SUITE` | empty | Suite whose server minimum applies when it is not the deploy suite (`bmaas-sanity`). |
 | `BARE_METAL_SERVICES` | derived | Ansible `bare_metal_services`: true for `caas`, `maas`, `bmaas` and `full`, false for `vmaas`. |
 | `OSAC_TEST_TENANT_NAME` | `tenant1` | Tenant that the CaaS, MaaS and BMaaS setup and deploy targets use. |
 | `CAAS_*`, `MAAS_*` | see below | CaaS and MaaS worker, image and template settings. |
@@ -197,8 +199,8 @@ The CaaS variables:
 | `CAAS_DISK_IMAGE_NAME` | `rhcos-4-22-amd64` | `setup-caas`, `deploy-caas`; MaaS default |
 | `CAAS_DISK_IMAGE_SOURCE_REF` | `oci://quay.io/osac-project/rhcos:4.22.0` | `setup-caas`; MaaS default |
 | `CAAS_WORKER_COUNT` | `1` | `setup-caas`, `deploy-caas` |
-| `CAAS_WORKER_VCPU` | `4` | `setup-caas` |
-| `CAAS_WORKER_MEMORY_MB` | `16384` | `setup-caas` |
+| `CAAS_WORKER_VCPU` | `LAB_HOST_VCPU` (`4`) | `setup-caas` |
+| `CAAS_WORKER_MEMORY_MB` | `LAB_HOST_MEMORY_GB` in MiB (`16384`) | `setup-caas` |
 
 The MaaS wrappers have additional Make variables:
 
@@ -211,8 +213,8 @@ The MaaS wrappers have additional Make variables:
 | `MAAS_CATALOG_ITEM` | `maas-ocp` | MaaS setup/deploy/destroy wrappers |
 | `MAAS_DISK_IMAGE_NAME` | `$(CAAS_DISK_IMAGE_NAME)` | MaaS setup/deploy/destroy wrappers |
 | `MAAS_DISK_IMAGE_SOURCE_REF` | `$(CAAS_DISK_IMAGE_SOURCE_REF)` | `setup-maas` |
-| `MAAS_WORKER_VCPU` | `10` | MaaS setup/deploy/destroy wrappers |
-| `MAAS_WORKER_MEMORY_MB` | `20480` | MaaS setup/deploy/destroy wrappers |
+| `MAAS_WORKER_VCPU` | `LAB_HOST_VCPU` (`10`) | MaaS setup/deploy/destroy wrappers |
+| `MAAS_WORKER_MEMORY_MB` | `LAB_HOST_MEMORY_GB` in MiB (`20480`) | MaaS setup/deploy/destroy wrappers |
 
 `setup-maas` and `deploy-maas` are backend wrappers over the CaaS playbooks;
 `maas` is a supported `DEPLOY_SUITE`.
@@ -375,6 +377,10 @@ catalog and `all.yml` list different keys.
 |---|---|---|
 | `netris_lab_dir` | `{{ inventory_dir }}/../netris-lab` | `connectivity playbook`, `deploy-infra`, `deploy-ocp playbook`, `destroy-full playbook`, `destroy-infra`, `destroy-setup playbook`, `gather-caas playbook`, `gather-infra`, `setup-infra` |
 | `ew_fabric_enable` | `0` | `deploy-infra`, `netris-lab` |
+| `_lab_defaults` | `netris-lab/topology-defaults.json` | `inventory`, `netris-lab` |
+| `lab_leaves` | `LAB_LEAVES` or its default | `inventory`, `netris-lab` |
+| `lab_servers` | `LAB_SERVERS` or its default | `inventory`, `netris-lab` |
+| `lab_bare_metal_hosts` | `hgx-pod00-su0-h01` to the last server | `inventory` |
 | `dns_server` | `8.8.8.8` | `configure-netris`, `netris-lab`, `prep-osac`, `prepare-caas-network`, `restore-ocp` |
 | `netris_username` | `netris` | `access-doc`, `netris-lab`, `prep-osac` |
 | `netris_password` | `config` `netris_password`, then `NETRIS_PASSWORD` | `access-doc`, `deploy-infra`, `force-destroy-caas`, `gather-infra`, `netris-lab`, `prep-osac` |
@@ -439,8 +445,8 @@ catalog and `all.yml` list different keys.
 | Key | Default | Consumed by |
 |---|---|---|
 | `ocp_vm_name_pattern` | `hgx-pod00-su0-h00` | `configure-netris`, `deploy-infra`, `destroy-ocp playbook`, `gather-infra`, `ocp_uplink.py`, `reserve-ocp-bmc` |
-| `ocp_server_vcpu` | `20` | `restore-ocp` |
-| `ocp_server_memory_gb` | `64` | `restore-ocp` |
+| `ocp_server_vcpu` | `LAB_OCP_VCPU` (`20`) | `restore-ocp` |
+| `ocp_server_memory_gb` | `LAB_OCP_MEMORY_GB` (`64`) | `restore-ocp` |
 | `ocp_install_disk_gb` | `300` | `destroy-ocp playbook` |
 | `ocp_lvm_disk_gb` | `300` | `destroy-ocp playbook`, `restore-ocp` |
 | `ocp_vpc_name` | `ocp-sno` | `configure-netris`, `prep-osac` |
@@ -454,8 +460,8 @@ catalog and `all.yml` list different keys.
 | `ingress_forward_port` | `9444` | `access-doc`, `ingress-forward`, `prep-osac` |
 | `ocp_underlay_enabled` | `false` | `Makefile`, `configure-cudn-evpn`, `configure-netris`, `deploy-infra`, `netris-lab`, `setup-vmaas playbook` |
 | `ocp_underlay_server_port` | `eth10` | `configure-netris`, `deploy-infra` |
-| `ocp_underlay_leaf_index` | `1` | `configure-cudn-evpn`, `deploy-infra`, `netris-lab` |
-| `ocp_underlay_leaf_port` | `swp1s0` | `deploy-infra` |
+| `ocp_underlay_leaf_index` | `1` (`0` with one leaf) | `configure-cudn-evpn`, `deploy-infra`, `netris-lab` |
+| `ocp_underlay_leaf_port` | `swp1s0` (`swp1s1` with one leaf) | `deploy-infra` |
 | `ocp_underlay_p2p_cidr` | `192.0.2.0/30` | `configure-cudn-evpn`, `deploy-infra`, `netris-lab`, `setup-vmaas playbook` |
 | `ocp_underlay_ocp_asn` | `4209999999` | `configure-cudn-evpn`, `deploy-infra`, `netris-lab` |
 | `osac_external_ip_pool_cidr` | `198.51.100.24/29` | `create-caas`, `deploy-infra`, `lab-external-ip-pool`, `prepare-osac-e2e-tenant`, `setup-bmaas`, `setup-vmaas playbook` |
@@ -538,7 +544,7 @@ catalog and `all.yml` list different keys.
 | `bmaas_vm_patterns` | list, see `all.yml` | `deploy-bmaas`, `destroy-bmaas`, `prepare-caas-bmaas`, `setup-bmaas` |
 | `bmaas_ssh_hosts` | list, see `all.yml` | `setup-bmaas` |
 | `bmaas_vm_vcpu` | `4` | `prepare-caas-bmaas`, `setup-bmaas` |
-| `bmaas_vm_memory_mb` | `8192` | `prepare-caas-bmaas`, `setup-bmaas` |
+| `bmaas_vm_memory_mb` | `LAB_HOST_MEMORY_GB` in MiB (`8192`) | `prepare-caas-bmaas`, `setup-bmaas` |
 | `bmaas_vm_disk_gb` | `50` | `prepare-caas-bmaas`, `setup-bmaas` |
 | `bmaas_bmh_namespace` | `host-inventory` | `destroy-bmaas`, `force-destroy-caas`, `gather-bmaas`, `gather-caas`, `gather-mgmt-cluster`, `prep-osac`, `prepare-caas-bmaas`, `setup-bmaas`, `setup-caas` |
 | `bmaas_bmit_name` | `default` | `deploy-bmaas`, `prepare-caas-bmaas`, `setup-bmaas` |

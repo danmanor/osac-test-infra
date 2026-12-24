@@ -25,15 +25,17 @@ and Ansible variable mapping, see the [Netris target and option reference](targe
 The [netris-lab](https://github.com/danmanor/netris-lab) deploys a full simulated Spectrum-X GPU cluster network on a single bare-metal host using KVM/libvirt:
 
 - **Netris controller** on K3s — manages all network devices via REST/gRPC API
-- **~13 switch VMs** (Cumulus Linux) — leaf/spine fabric for North-South connectivity
+- **5 switch VMs** (Cumulus Linux) — leaf/spine fabric for North-South connectivity
 - **4 softgate VMs** — provide NAT/L4LB and BGP peering for internet access
 - **4 server VMs** (hgx-00 to hgx-03) — simulated GPU servers, managed by Netris
+
+These are the default counts; a run can ask for others, see [Lab topology](#lab-topology).
 
 This repo takes the first server (hgx-00), resizes it for OCP, configures Netris networking (VPC, VNet, Subnet), and installs OpenShift SNO on it using the Assisted Installer. CaaS and MaaS use the remaining three servers as BMaaS-managed worker VMs. BMaaS provides the BareMetalHosts; the OSAC cluster order provisions and assigns only the requested worker count.
 
 ```
 Bare-metal host
-└── netris-lab (~15 VMs)
+└── netris-lab (~14 VMs)
     ├── Netris controller (K3s)
     ├── Switches (leaf/spine fabric)
     ├── Softgates (NAT → internet)
@@ -74,6 +76,53 @@ operators differ per scenario too — MCE and Metal3 add ~2 vCPU / ~8 GiB of req
 64 GiB SNO that KubeVirt already fills — and a live lab **cannot** be flipped from one scenario to
 another (the fulfillment service refuses to enable CaaS/BMaaS once VirtualNetworks exist), so size
 for the scenario before the first install.
+
+## Lab topology
+
+Each lab chooses how many devices it is built from, with one environment variable per item. A
+variable that is not set keeps its default from `netris-lab/topology-defaults.json`.
+
+- **Make:** `LAB_SPINES=1 LAB_LEAVES=1 make e2e INFRA=netris DEPLOY_SUITE=vmaas`. Every later
+  target of that lab needs the same values, so `export` them. Changing the counts of a running lab is
+  not supported: destroy it first.
+- **Workflows:** the inputs `lab-spines`, `lab-leaves`, `lab-general-softgates`, `lab-snat-softgates`,
+  `lab-servers`, `lab-oob` and `lab-{switch,softgate,ocp,host}-{memory-gb,vcpu}` of the VMaaS, BMaaS and CaaS Netris workflows. A caller sets its own, for
+  example `lab-leaves: "1"`; its manual dispatch has the same inputs.
+  The `stretched` choice of the VMaaS workflow runs only the stretched tests, on the `full` deployment.
+
+| Variable | Default | Allowed | Why |
+|---|---|---|---|
+| `LAB_SPINES` | 2 | 1-2 | A leaf has room for the uplinks of two spines; the next port belongs to the ISP |
+| `LAB_LEAVES` | 2 | 1, 2, 4 | A server uses a pair of leaves, or two ports of the only leaf |
+| `LAB_GENERAL_SOFTGATES` | 2 | 1-3 | They carry DNAT and ExternalIPs |
+| `LAB_SNAT_SOFTGATES` | 2 | 1-3 | They carry all SNAT, which the OCP node needs to pull images |
+| `LAB_SERVERS` | 4 | 1-16 | The first one is the OCP node, the others are the bare metal hosts, which stay off until the BMaaS setup |
+| `LAB_OOB` | 0 | 0-1 | `1` adds the out-of-band switches, one per four servers. No suite uses them |
+| `LAB_SWITCH_MEMORY_GB` | 8 | 2-16 | Memory of each switch |
+| `LAB_SOFTGATE_MEMORY_GB` | 8 | 2-16 | Memory of each softgate |
+| `LAB_OCP_MEMORY_GB` | 64 | 32-128 | Memory of the OCP node, with OSAC and the VMs of the VMaaS tests |
+| `LAB_HOST_MEMORY_GB` | 8; CaaS 16, MaaS 20 | 4-32 | Memory of each bare metal host and of its BMI type |
+| `LAB_SWITCH_VCPU` | 4 | 1-8 | vCPUs of each switch |
+| `LAB_SOFTGATE_VCPU` | 2 | 1-8 | vCPUs of each softgate |
+| `LAB_OCP_VCPU` | 20 | 8-64 | vCPUs of the OCP node; the VAST storage run sets 32 |
+| `LAB_HOST_VCPU` | 4; MaaS 10 | 2-16 | vCPUs of each bare metal host and of its BMI type |
+
+The allowed sizes are not all tested. Each run records the peak memory of every VM, as its guest
+sees it, in the artifact `lab/libvirt/vm-memory-peaks.tsv` and in the log of the gather step. A VM
+needs its peak, plus what its kernel reserves (`configured_mib - guest_total_mib`), plus headroom.
+
+Rules between the counts:
+
+- At most 4 softgates in total: each needs one of the four ISP ports on `ns-leaf-0`.
+- With 4 leaves, `LAB_SERVERS` must be even: servers divide evenly over the leaf pairs.
+- The suite needs enough servers, the OCP node included: `vmaas` 1, `stretched` and `caas` 2,
+  `maas` 3, `bmaas`, `bmaas-sanity` and `full` 4. A CaaS cluster with more than one worker needs one more
+  server per worker.
+- `ocp_evpn_bgp_active_backup` needs at least 2 leaves.
+
+`scripts/lab_topology.py` enforces them (the last one is checked by `deploy-infra`): in the
+workflows before a server is rented, and in `setup-infra` and `deploy-infra`. With one leaf,
+nothing tests VXLAN between leaves, and with one softgate of a role there is no failover.
 
 ## Quick Start
 
@@ -517,7 +566,7 @@ the selected deployment scenario has been prepared.
 
 | Target | Description |
 |--------|-------------|
-| `make connectivity` | Re-run lab connectivity (VPN, BGP, softgates) without full redeploy |
+| `make connectivity` | Re-run lab connectivity (management routes, BGP, softgates) without full redeploy |
 | `make run-osac-setup` | Run the infrastructure and application Helm installs after prep-osac |
 | `make prep-osac` | Ansible-only OSAC prep (clone, generate `netris-runtime.yaml`, copy secrets) — no Helm install |
 | `make vendor-update` | Refresh vendored Ansible collections |
@@ -570,7 +619,7 @@ make deploy-ocp     # reinstall
 
 **Fix lab connectivity issues (e.g., softgate/E-BGP):**
 ```bash
-make connectivity   # re-runs VPN, socat, ISP FRR, softgate agents
+make connectivity   # re-runs management routes, socat, ISP FRR, softgate agents
 ```
 
 **Deploy CaaS after OSAC is up:**

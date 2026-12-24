@@ -19,7 +19,7 @@
     remote=$(cat <<'REMOTE'
     cloud-init status --long 2>&1 | head -12
     echo '-- download and apt results'
-    grep -h -E 'apt-wait:|apt-retry:|ovpn-download|netris-download|netris-install|curl: \(|Temporary failure|Failed to fetch|^Err:|^E: ' \
+    grep -h -E 'apt-wait:|apt-retry:|netris-download|netris-install|curl: \(|Temporary failure|Failed to fetch|^Err:|^E: ' \
         /var/log/cloud-init-output.log 2>/dev/null | tail -20
     echo '-- cloud-init-output.log (last 15 lines)'
     tail -n 15 /var/log/cloud-init-output.log 2>/dev/null
