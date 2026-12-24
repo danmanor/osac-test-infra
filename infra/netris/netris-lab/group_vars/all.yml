@@ -12,6 +12,9 @@ lab_general_softgates: "{{ lookup('env', 'LAB_GENERAL_SOFTGATES') | trim | defau
 lab_snat_softgates: "{{ lookup('env', 'LAB_SNAT_SOFTGATES') | trim | default(_lab_defaults.snat_softgates, true) | int }}"
 lab_servers: "{{ lookup('env', 'LAB_SERVERS') | trim | default(_lab_defaults.servers, true) | int }}"
 lab_oob: "{{ lookup('env', 'LAB_OOB') | trim | default(_lab_defaults.oob, true) | int }}"
+# The same as in infra/netris/inventory/group_vars/all.yml, for a lab deployed on its own.
+lab_bare_metal_hosts: >-
+  {{ range(1, lab_servers | int) | map('regex_replace', '^(.)$', '0\1') | map('regex_replace', '^', 'hgx-pod00-su0-h') | list }}
 gpu_server_count: "{{ lab_servers | int }}"  # the first one is the OCP node
 gpu_server_hostname: "hgx"
 site_name: "Datacenter-1"

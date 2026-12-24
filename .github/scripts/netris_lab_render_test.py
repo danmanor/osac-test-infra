@@ -32,6 +32,7 @@ def role_task(path: str, name: str) -> dict:
 def render(running: tuple[str, ...] = (), **counts: object) -> dict:
     """The values the roles see for a lab of this size, on a host where these VMs run."""
     vm_check = role_task("cloudsim/tasks/main.yml", "Verify VMs are running")
+    assert vm_check["shell"] == "virsh list --state-running --name"  # without the state, paused VMs are listed too
     vm_check |= {"shell": "printf '%s\\n' " + " ".join(running), "ignore_errors": True}
     result = {
         "softgates": "{{ softgates }}",
@@ -199,6 +200,54 @@ class RenderTest(unittest.TestCase):
             labs = pool.map(lambda case: render(case[1], **case[0]), cases)
             for (counts, running, fails), lab in zip(cases, labs, strict=True):
                 self.assertEqual(lab["vm_check_failed"], fails, f"{counts}: {running}")
+
+    def test_an_update_does_not_leave_a_host_on_that_was_off(self) -> None:
+        tasks = yaml.safe_load((ROLES / "cloudsim/tasks/main.yml").read_text(encoding="utf-8"))
+        names = [task["name"] for task in tasks]
+        before, after = "Find the bare metal hosts that are off", "Turn off the hosts that the update started"
+        self.assertEqual(
+            sorted((before, "Deploy cloudsim VMs", after), key=names.index), [before, "Deploy cloudsim VMs", after]
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            virsh = Path(tmp) / "virsh"
+            # h01 was off; the update started it. h02 is in use. An OCP node that is off is not ours to touch.
+            virsh.write_text(
+                f"""#!/bin/sh
+[ "$1" = list ] && {{ printf 'hgx-pod00-su0-h01\\nhgx-pod00-su0-h00\\nhgx-pod00-su0-h03\\n\\n'; exit 0; }}
+echo "$*" >> {tmp}/calls
+[ "$2" = hgx-pod00-su0-h03 ] && {{ echo "error: Requested operation is not valid: domain is not running" >&2; exit 1; }}
+exit 0
+""",
+                encoding="utf-8",
+            )
+            virsh.chmod(0o755)
+            hosts = [f"hgx-pod00-su0-h0{number}" for number in (1, 2, 3)]
+            play = {
+                "hosts": "localhost",
+                "connection": "local",
+                "gather_facts": False,
+                "vars": {"lab_bare_metal_hosts": hosts},
+                "tasks": [tasks[names.index(before)], tasks[names.index(after)]],
+            }
+            (Path(tmp) / "play.yml").write_text(json.dumps([play]), encoding="utf-8")
+            run = subprocess.run(
+                ["ansible-playbook", "-i", "localhost,", f"{tmp}/play.yml"],
+                env=os.environ | {"PATH": f"{tmp}:{os.environ['PATH']}"},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(run.returncode, 0, run.stdout[-1500:])
+            calls = (Path(tmp) / "calls").read_text(encoding="utf-8").split("\n")[:-1]
+            self.assertEqual(calls, ["destroy hgx-pod00-su0-h01", "destroy hgx-pod00-su0-h03"])
+
+    def test_the_lab_on_its_own_knows_its_bare_metal_hosts(self) -> None:
+        # `make deploy` in netris-lab does not read the parent's inventory.
+        both = [
+            yaml.safe_load((NETRIS / path).read_text(encoding="utf-8")).get("lab_bare_metal_hosts")
+            for path in ("inventory/group_vars/all.yml", "netris-lab/group_vars/all.yml")
+        ]
+        self.assertIsNotNone(both[0])
+        self.assertEqual(both[0], both[1])
 
     def test_blank_values_keep_the_default(self) -> None:
         defaults = json.loads((NETRIS / "netris-lab/topology-defaults.json").read_text(encoding="utf-8"))

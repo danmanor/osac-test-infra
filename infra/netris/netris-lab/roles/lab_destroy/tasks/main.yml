@@ -7,6 +7,12 @@
     done
   ignore_errors: true
 
+- name: Stop the VPN client of a lab deployed with it
+  systemd:
+    name: openvpn-client@client
+    state: stopped
+  ignore_errors: true
+
 - name: Remove the controller address and its routes
   shell: |
     ip route flush src {{ controller_agent_ip }}
