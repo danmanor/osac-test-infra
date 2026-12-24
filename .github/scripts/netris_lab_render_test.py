@@ -31,6 +31,7 @@ def role_task(path: str, name: str) -> dict:
 def render(running: tuple[str, ...] = (), **counts: object) -> dict:
     """The values the roles see for a lab of this size, on a host where these VMs run."""
     vm_check = role_task("cloudsim/tasks/main.yml", "Verify VMs are running")
+    assert vm_check["shell"] == "virsh list --state-running --name"  # without the state, paused VMs are listed too
     vm_check |= {"shell": "printf '%s\\n' " + " ".join(running), "ignore_errors": True}
     result = {
         "softgates": "{{ softgates }}",
@@ -168,6 +169,15 @@ class RenderTest(unittest.TestCase):
             vms = tuple(f"vm-{number}" for number in range(wanted))
             self.assertFalse(render(vms, **counts)["vm_check_failed"], counts)
             self.assertTrue(render(vms[1:] + hosts, **counts)["vm_check_failed"], counts)
+
+    def test_the_lab_on_its_own_knows_its_bare_metal_hosts(self) -> None:
+        # `make deploy` in netris-lab does not read the parent's inventory.
+        both = [
+            yaml.safe_load((NETRIS / path).read_text(encoding="utf-8")).get("lab_bare_metal_hosts")
+            for path in ("inventory/group_vars/all.yml", "netris-lab/group_vars/all.yml")
+        ]
+        self.assertIsNotNone(both[0])
+        self.assertEqual(both[0], both[1])
 
     def test_blank_counts_keep_the_default(self) -> None:
         lab = render(
