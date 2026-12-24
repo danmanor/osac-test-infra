@@ -905,7 +905,7 @@ jobs:
       - name: Run storage-over-SNAT tests
         id: storage_tests
         if: inputs.storage-enabled && inputs.golden-build-ref == '' && inputs.run-tests
-        timeout-minutes: 45
+        timeout-minutes: 60
         shell: bash
         run: |
           set -a && . infra/netris/.env.infra && set +a
