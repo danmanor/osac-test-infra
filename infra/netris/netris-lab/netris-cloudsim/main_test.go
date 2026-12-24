@@ -569,7 +569,10 @@ func TestSoftgateKeepsItsNetworkWhenARetryFinishesTheInstall(t *testing.T) {
 		}
 	}
 	read := func(name string) string {
-		content, _ := os.ReadFile(filepath.Join(root, name))
+		content, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
 		return string(content)
 	}
 	write("generated", "iface ens4 inet dhcp\n")
@@ -592,6 +595,27 @@ func TestSoftgateKeepsItsNetworkWhenARetryFinishesTheInstall(t *testing.T) {
 	}
 	if got := read("interfaces"); got != "iface ens4 inet dhcp\n" {
 		t.Fatalf("active network settings were changed: %q", got)
+	}
+}
+
+// Without its network settings the softgate must not reboot: it would come up without an address.
+func TestSoftgateDoesNotRebootWithoutItsNetworkSettings(t *testing.T) {
+	for _, blocked := range []string{"interfaces", "99-disable-network-config.cfg"} {
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, "generated"), []byte("iface ens4 inet dhcp\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// Neither mv nor a redirection can replace a directory that holds a file of that name.
+		if err := os.MkdirAll(filepath.Join(root, blocked, "generated", "x"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		code, out := runSoftgateInstallIn(t, root, 100, 0, 0)
+		if code == 0 || strings.Contains(out, "installed\n") {
+			t.Errorf("%s: exit %d, output:\n%s", blocked, code, out)
+		}
+		if _, err := os.Stat(filepath.Join(root, "generated")); err != nil {
+			t.Errorf("%s: nothing left to retry the activation with: %v", blocked, err)
+		}
 	}
 }
 
