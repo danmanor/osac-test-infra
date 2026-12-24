@@ -219,6 +219,23 @@
     status_code: 200
   when: _sushy_systems.json.Members | default([]) | length > 0
 
+# Without a neighbor on these ports each boot of the Ironic ramdisk waits 90 seconds longer.
+- name: Announce an LLDP neighbor to the bare metal hosts
+  ansible.builtin.shell: |
+    systemctl stop osac-lldp-announce 2>/dev/null
+    systemd-run --unit osac-lldp-announce --collect -p Restart=always -p RestartSec=5 \
+      python3 -I {{ (netris_lab_dir ~ '/../scripts/lldp_announce.py') | realpath }} {{ bmc_net_name }}
+    sleep 2
+    systemctl is-active osac-lldp-announce
+  register: _lldp_announce
+  changed_when: false
+  failed_when: false
+
+- name: Warn that nothing announces itself to the bare metal hosts
+  ansible.builtin.debug:
+    msg: "WARNING: osac-lldp-announce did not start, the hosts boot more slowly: {{ _lldp_announce.stderr | default('') }}"
+  when: _lldp_announce.rc | default(1) != 0
+
 - name: Report setup-bmc status
   ansible.builtin.debug:
     msg: >-
