@@ -37,6 +37,8 @@ class PortsTest(unittest.TestCase):
                 return "\n".join(domains) + "\n\n"
             if domains[args[1]] == "gone":
                 raise lldp_announce.subprocess.CalledProcessError(1, "virsh")
+            if domains[args[1]] == "hangs":
+                raise lldp_announce.subprocess.TimeoutExpired("virsh", 30)
             return HEADER + domains[args[1]] + "\n"
 
         with mock.patch.object(lldp_announce, "virsh", virsh):
@@ -48,6 +50,9 @@ class PortsTest(unittest.TestCase):
 
     def test_a_vm_that_stops_meanwhile_does_not_hide_the_others(self) -> None:
         self.assertEqual(self.ports({"hgx-pod00-su0-h02": "gone", **DOMAINS}), {"vnet7", "vnet8"})
+
+    def test_a_vm_that_does_not_answer_does_not_hide_the_others(self) -> None:
+        self.assertEqual(self.ports({"hgx-pod00-su0-h02": "hangs", **DOMAINS}), {"vnet7", "vnet8"})
 
 
 class FrameTest(unittest.TestCase):

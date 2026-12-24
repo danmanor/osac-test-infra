@@ -36,7 +36,8 @@ def ports(network: str) -> set[str]:
     for name in virsh("list", "--name").split():
         try:
             rows = [line.split() for line in virsh("domiflist", name).splitlines()[2:]]
-        except subprocess.CalledProcessError:  # it stopped between the two calls
+        except subprocess.SubprocessError as error:  # it stopped between the two calls, or libvirt is busy with it
+            print(f"{name}: {error}", file=sys.stderr, flush=True)
             continue
         rows = [row for row in rows if len(row) >= 3]  # interface, type, source, model, mac
         if any(row[1] == "network" and row[2] == network for row in rows):
