@@ -1,18 +1,13 @@
 ---
 # Twice-daily + on-demand run of the VAST variant of the Netris lab.
 #
-# The suite id, the check line and the run name are `netris-vast`; the file keeps
-# its old name for now. A workflow_dispatch target is resolved on the default
-# branch, so a file that only exists on a branch cannot be started by hand --
-# rename it in a follow-up once this one has landed.
-#
 # It is deliberately not triggered by pull requests: the suite is manual-only in
-# .github/e2e-policy.yml until it has a green run, so `netris-vast` is
-# requested with `/test netris-vast` or its checkbox, and this caller adds
+# .github/e2e-policy.yml until it has a green run, so `vmaas-netris-vast` is
+# requested with `/test vmaas-netris-vast` or its checkbox, and this caller adds
 # a periodic run so regressions show up without anyone asking. Scheduled runs
 # pull the published golden image instead of building one.
-name: E2E Netris VAST Full Install
-run-name: "E2E Netris VAST Full Install${{ (inputs.pr-number || github.event.pull_request.number) != '' && format(' / PR #{0} @ {1}', inputs.pr-number || github.event.pull_request.number, inputs.pr-sha || github.event.pull_request.head.sha) || '' }}"
+name: E2E VMaaS Netris VAST Full Install
+run-name: "E2E VMaaS Netris VAST Full Install${{ (inputs.pr-number || github.event.pull_request.number) != '' && format(' / PR #{0} @ {1}', inputs.pr-number || github.event.pull_request.number, inputs.pr-sha || github.event.pull_request.head.sha) || '' }}"
 
 permissions:
   contents: read
@@ -80,7 +75,7 @@ concurrency:
   # in a shared queue and be cancelled while pending. The group is separate from
   # the plain suite's: the two are different labs, and sharing a group dropped
   # this suite behind the ten-a-day plain schedule.
-  group: netris-vast-${{ inputs.pr-number || github.run_id }}
+  group: vmaas-netris-vast-${{ inputs.pr-number || github.run_id }}
   cancel-in-progress: ${{ inputs.pr-number != '' }}
 
 jobs:

@@ -164,6 +164,19 @@
       {{ _values_overrides | combine({'clusterVersions': {'enabled': false}}, recursive=true) }}
   no_log: true
 
+# The OSAC CSI driver install fails for VAST tiers without a csi-driver chart
+# version, which only the release pipeline sets. The VAST lab's volumes use
+# VAST's own CSI driver, so the install is not needed. The chart schema rejects
+# unknown keys, so only a profile that has the setting gets the override.
+- name: Skip the OSAC CSI driver install on the VAST lab
+  when:
+    - netris_storage_endpoint_enabled | default(false) | bool
+    - _profile_values.operator.vmaasCsiDriverInstall is defined
+  ansible.builtin.set_fact:
+    _values_overrides: >-
+      {{ _values_overrides | combine({'operator': {'vmaasCsiDriverInstall': {'enabled': false}}}, recursive=true) }}
+  no_log: true
+
 - name: Merge the profile values with the lab overrides
   ansible.builtin.set_fact:
     _final_values: "{{ _profile_values | combine(_values_overrides, recursive=true) }}"

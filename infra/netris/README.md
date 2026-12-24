@@ -289,10 +289,10 @@ The PR E2E commands use the same split:
 | `/test bmaas-netris` | `bmaas` | `bmaas` | `bmaas-ci` | `E2E / BMaaS Netris Full Install` |
 | `/test bmaas-sanity-netris` | `bmaas` | `bmaas-sanity` | `bmaas-ci` | `E2E / BMaaS Sanity Netris Full Install` |
 | `/test caas-netris` | `caas` | `caas_networking` | `caas-ci` | `E2E / CaaS Netris Full Install` (manual-only) |
-| `/test netris-vast` | `vmaas` | `vmaas` | `vmaas-ci` | `E2E / Netris VAST Full Install` |
+| `/test vmaas-netris-vast` | `vmaas` | none: runs `make test-vmaas-storage` only | `vmaas-ci` | `E2E / VMaaS Netris VAST Full Install` |
 
-`netris-vast` and `caas-netris` are manual-only in the policy (checkbox or `/test <suite>`); no pull request runs them
-automatically. `netris-vast` also runs twice a day from `e2e-vmaas-netris-vast-caller.yml` (06:12 and 18:12 UTC).
+`vmaas-netris-vast` and `caas-netris` are manual-only in the policy (checkbox or `/test <suite>`); no pull request runs them
+automatically. `vmaas-netris-vast` also runs twice a day from `e2e-vmaas-netris-vast-caller.yml` (06:12 and 18:12 UTC).
 
 `bmaas-sanity-netris` is manual-only in the policy (checkbox or `/test bmaas-sanity-netris`) and never blocks a pull request; the pull-request suite runs the sanity tier only. The nightly at 03:12 UTC from `e2e-bmaas-sanity-netris-full-install-caller.yml` runs the sanity and regression tiers (`bmaas-sanity-regression`).
 

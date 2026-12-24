@@ -203,7 +203,7 @@ SNO, bounds how many VAST-backed guests a lab can hold.
 | `bmaas` + storage | 96 | 296 GiB | ~305 GiB + ≤150 GiB thin | ~9.2 vCPU / 33 GiB |
 | `full` + storage | 96 | 320 GiB | ~392 GiB | ~9.2 vCPU / 33 GiB |
 
-The measured host ran `vmaas` + storage — the twice-daily `netris-vast` shape — at 87 vCPU and
+The measured host ran `vmaas` + storage — the twice-daily `vmaas-netris-vast` shape — at 87 vCPU and
 275 GiB configured across 16 domains: oversubscribed on 80 cores by design, with sustained load 32-36
 during a suite run and ~237 GiB resident of 376 GiB. The 3 vCPU / 3 GiB over the baseline-plus-storage
 84 / 272 GiB are the idle HGX slots; a scenario that sizes them up replaces that, it does not add to

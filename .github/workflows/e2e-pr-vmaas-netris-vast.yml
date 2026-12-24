@@ -1,14 +1,15 @@
 ---
-# The VMaaS Netris suite with the lab VAST storage endpoint, started as its own run by the decision in e2e-pr.yml.
-# The policy maps `netris-vast` to this workflow. Its run name and deepest job id must keep that suite id so
+# The storage tests on a VMaaS Netris lab with the VAST storage endpoint, started as its own run by the decision in e2e-pr.yml.
+# The policy maps `vmaas-netris-vast` to this workflow. Its run name and deepest job id must keep that suite id so
 # osac-ci can track this run and publish the result on the matching check line.
 #
-# It is the same deployment as vmaas-netris plus the storage endpoint: OSAC is
+# It is the same deployment as vmaas-netris plus the storage endpoint, but runs only
+# test-vmaas-storage; the regular VMaaS tests stay in vmaas-netris. OSAC is
 # installed with netris_storage_endpoint_enabled=true, deploy-storage pulls the
 # published golden image (no local build), verify-storage gates on it, and
 # prepare-suite exports the vast-lab backend and vast-nfs/vast-block tier facts, which osac's E2E fixtures register.
-name: E2E Netris VAST PR suite
-run-name: "E2E suite · netris-vast · #${{ inputs.pr-number }} · ${{ inputs.sha }}"
+name: E2E VMaaS Netris VAST PR suite
+run-name: "E2E suite · vmaas-netris-vast · #${{ inputs.pr-number }} · ${{ inputs.sha }}"
 
 on:
   workflow_dispatch:
@@ -61,7 +62,7 @@ jobs:
       sha: ${{ inputs.sha }}
       pr-number: ${{ inputs.pr-number }}
 
-  netris-vast:
+  vmaas-netris-vast:
     needs: verify
     permissions:
       contents: read
