@@ -25,6 +25,10 @@
     rm -rf /var/lib/osac-vm-memory
   ignore_errors: true
 
+- name: Stop the LLDP neighbor of the bare metal hosts
+  command: systemctl stop osac-lldp-announce
+  ignore_errors: true
+
 - name: Destroy Pulumi VMs
   shell: |
     export PATH=$PATH:/root/.pulumi/bin
