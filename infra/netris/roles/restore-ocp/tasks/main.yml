@@ -371,18 +371,28 @@
     # A successful umount does not mean the filesystem is closed: another mount
     # namespace can still hold it. Disconnecting nbd then loses the last writes, and
     # the VM boots without snapshot-recert ("XFS (nbd0p4): log I/O error", 3 runs in
-    # 2026-12). The kernel removes this sysfs entry when the last user is gone.
+    # 2026-12). The component images build in parallel, and a build container that
+    # starts while the disk is mounted copies the mount, so unmount it there too.
+    # The kernel removes the sysfs entry when the last user is gone.
     - name: Wait until the kernel has closed the OS disk filesystem
       ansible.builtin.shell:
         cmd: |
-          for _ in $(seq 60); do
+          holders() {
+            grep ' /dev/nbd0p4 ' /proc/[0-9]*/mountinfo 2>/dev/null |
+              sed -E 's|^/proc/([0-9]+)/mountinfo:([^ ]+ ){4}([^ ]+) .*|\1 \3|'
+          }
+          for _ in $(seq 300); do
             [ -e /sys/fs/xfs/nbd0p4 ] || exit 0
+            holders | while read -r pid path; do
+              # Run only the host's umount, never one from a container image.
+              [ "/proc/${pid}/root" -ef / ] || continue
+              echo "unmounting ${path} held by ${pid} $(cat "/proc/${pid}/comm" 2>/dev/null)"
+              nsenter --target "${pid}" --mount umount "${path}" </dev/null
+            done
             sleep 1
           done
-          echo "/dev/nbd0p4 is still mounted 60 seconds after umount, in the mount namespace of:"
-          for pid in $(grep -l ' /dev/nbd0p4 ' /proc/[0-9]*/mountinfo 2>/dev/null | cut -d/ -f3); do
-            echo "${pid} $(cat "/proc/${pid}/comm" 2>/dev/null)"
-          done | head -40
+          echo "/dev/nbd0p4 is still mounted 5 minutes after umount, in the mount namespace of:"
+          holders | head -40
           exit 1
       changed_when: false
 
