@@ -40,6 +40,11 @@ class WorkersTest(unittest.TestCase):
         # One of its tests takes every host, another checks that the inventory did not change.
         self.assertEqual(workers("test-bmaas-sanity-regression"), [4, 0])
 
+    def test_the_event_store_outlasts_the_parallel_tests(self) -> None:
+        # At its default of 1000 the billing test lost its own events (run 51577373383).
+        values = (ROOT / "infra/netris/roles/prep-osac/tasks/generate-values.yml").read_text(encoding="utf-8")
+        self.assertIn("'metering': {'echoAdapter': {'maxEvents': 10000}}", values)
+
     def test_both_tiers_run_and_either_can_fail_the_suite(self) -> None:
         # (sanity, regression, TEST filter) -> exit code; pytest exits with 5 when the filter leaves no test.
         cases = {(0, 0, ""): 0, (1, 0, ""): 1, (0, 1, ""): 1, (5, 0, ""): 5, (5, 0, "cpu"): 0, (5, 5, "typo"): 5}
