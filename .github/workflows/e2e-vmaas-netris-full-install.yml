@@ -328,7 +328,11 @@ jobs:
           LAB_HOST_VCPU: ${{ inputs.lab-host-vcpu }}
           DEPLOY_SUITE: ${{ inputs.deploy-suite }}
           TEST_SUITE: ${{ inputs.test-suite }}
-        run: >-
+        run: |
+          if [[ ! -f infra/netris/scripts/lab_topology.py ]]; then
+            echo "::warning title=Lab size::This branch is from before the lab size could be chosen: it gets the lab it always had. Rebase it on main for the size this suite asks for."
+            exit 0
+          fi
           python3 infra/netris/scripts/lab_topology.py --deploy-suite "${DEPLOY_SUITE}" --test-suite "${TEST_SUITE}"
 
   provision:
@@ -737,14 +741,6 @@ jobs:
           COMPONENT_STATE_DIR: ${{ runner.temp }}/component-build
         run: ./scripts/ec2-runner/build-components.sh load
 
-      - name: Stop component image builds
-        if: ${{ (failure() || cancelled()) && inputs.golden-build-ref == '' }}
-        continue-on-error: true
-        shell: bash
-        env:
-          COMPONENT_STATE_DIR: ${{ runner.temp }}/component-build
-        run: ./scripts/ec2-runner/build-components.sh abort
-
       - name: Prepare OSAC checkout
         if: inputs.golden-build-ref == ''
         id: prepare-osac
@@ -774,6 +770,15 @@ jobs:
           EXTRA_VARS: ${{ steps.prepare-osac.outputs.extra-vars }}
         run: |
           make deploy-osac INFRA=netris DEPLOY_SUITE="${DEPLOY_SUITE}" EXTRA_VARS="${EXTRA_VARS}" OSAC_PREPARED=true
+
+      # They run in the background until "Deploy OSAC" has waited for them.
+      - name: Stop component image builds
+        if: ${{ (failure() || cancelled()) && inputs.golden-build-ref == '' }}
+        continue-on-error: true
+        shell: bash
+        env:
+          COMPONENT_STATE_DIR: ${{ runner.temp }}/component-build
+        run: ./scripts/ec2-runner/build-components.sh abort
 
       # A golden build starts from the vendor base image (a full install is what
       # re-activates the one-month license) and publishes the result, so it does
@@ -910,7 +915,8 @@ jobs:
           set -a && . infra/netris/.env.infra && set +a
           make test-vmaas-storage
 
-      - name: Gather infra diagnostics
+      # Two at once: they write to different directories.
+      - name: Gather infra and management cluster diagnostics
         if: always() && endsWith(needs.provision.outputs.runner-label, format('-{0}', github.run_attempt))
         shell: bash
         timeout-minutes: 10
@@ -920,14 +926,12 @@ jobs:
             sudo infra/netris/scripts/egress-watch.sh stop
             sudo infra/netris/scripts/egress-watch.sh once "$PWD/infra/netris/logs/lab/egress/watch.log" || true
           fi
-          make gather-infra INFRA=netris
-
-      - name: Gather management cluster diagnostics
-        if: always() && endsWith(needs.provision.outputs.runner-label, format('-{0}', github.run_attempt))
-        shell: bash
-        timeout-minutes: 10
-        continue-on-error: true
-        run: make -C infra/netris gather-mgmt-cluster
+          make -C infra/netris gather-mgmt-cluster > "${RUNNER_TEMP}/gather-mgmt-cluster.log" 2>&1 &
+          infra=0; cluster=0
+          make gather-infra INFRA=netris || infra=$?
+          wait "$!" || cluster=$?
+          cat "${RUNNER_TEMP}/gather-mgmt-cluster.log"
+          exit $((infra || cluster))
 
       - name: Gather Netris diagnostics
         if: always() && endsWith(needs.provision.outputs.runner-label, format('-{0}', github.run_attempt))

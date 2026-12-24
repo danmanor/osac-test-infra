@@ -472,6 +472,7 @@ catalog and `all.yml` list different keys.
 | `ssh_public_key_path` | `/root/.ssh/id_rsa.pub` | `configure-netris`, `create-caas`, `deploy-bmaas`, `prep-osac`, `restore-ocp` |
 | `snapshot_flavor_image` | `quay.io/osac-project/cluster-flavors:sno-4-22` | `cache-snapshot` |
 | `snapshot_flavor_dir` | `/var/cache/netris-lab/cluster-flavors/sno-4-22` | `cache-snapshot`, `configure-cudn-evpn`, `gather-mgmt-cluster`, `restore-ocp` |
+| `snapshot_disks_unit` | `osac-snapshot-disks` | `cache-snapshot`, `destroy-setup playbook`, `restore-ocp` |
 | `snapshot_recert_image` | `quay.io/osac-project/recert:latest` | `restore-ocp` |
 | `ocp_snapshot_disk_gb` | `300` | `restore-ocp` |
 

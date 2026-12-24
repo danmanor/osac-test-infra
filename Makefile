@@ -70,21 +70,32 @@ test-bmaas:
 	mkdir -p $(REPORTS_DIR)
 	cd $(OSAC_MONO_DIR) && uv run pytest tests/e2e/networking/bmaas/ -x -n 0 -v --tb=short $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/bmaas-networking.xml
 
-# One worker per bare metal host of the lab: three of the tests each drive a full
-# BMI lifecycle on a host of their own against real Ironic. The Netris suite
+# One worker per test. Three of the four each drive a full BMI lifecycle against
+# real Ironic on a host of their own, and the lab has three; the fourth uses none.
+# --dist load, because osac's default keeps the tests of one file on one worker,
+# and two of the long ones share a file. The Netris suite
 # running this target needs a larger step timeout than the others
 # (test-timeout-minutes).
 test-bmaas-sanity:
 	mkdir -p $(REPORTS_DIR)
-	cd $(OSAC_MONO_DIR) && uv run pytest tests/e2e/bmaas/sanity/ -x -n 3 -v --tb=short $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/bmaas-sanity.xml
+	cd $(OSAC_MONO_DIR) && uv run pytest tests/e2e/bmaas/sanity/ -x -n 4 --dist load -v --tb=short $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/bmaas-sanity.xml
 
-# -n 0 keeps the BMH-consuming sanity and regression tests serial. Like the
-# sanity cohort, every test drives full BMI lifecycles against real Ironic, so
-# the Netris suite running this target needs a much larger step timeout than
-# the others (test-timeout-minutes).
+# The sanity tests share the hosts as in test-bmaas-sanity. The regression tests
+# run after them, one at a time: one takes every host, another checks that the
+# inventory did not change. Like the sanity cohort, every test drives full BMI
+# lifecycles against real Ironic, so the Netris suite running this target needs a
+# much larger step timeout than the others (test-timeout-minutes). A TEST filter
+# can leave one of the two without tests (pytest exits with 5).
 test-bmaas-sanity-regression:
 	mkdir -p $(REPORTS_DIR)
-	cd $(OSAC_MONO_DIR) && uv run pytest tests/e2e/bmaas/ -m "sanity or regression" -x -n 0 -v --tb=short $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/bmaas-sanity-regression.xml
+	@sanity=0; regression=0; cd $(OSAC_MONO_DIR); \
+	uv run pytest tests/e2e/bmaas/sanity/ -x -n 4 --dist load -v --tb=short $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/bmaas-sanity.xml || sanity=$$?; \
+	uv run pytest tests/e2e/bmaas/ -m "regression and not sanity" -x -n 0 -v --tb=short $(if $(TEST),-k "$(TEST)") -o log_file_mode=a --junitxml=$(abspath $(REPORTS_DIR))/bmaas-regression.xml || regression=$$?; \
+	echo "test-bmaas-sanity-regression: sanity exit $$sanity, regression exit $$regression"; \
+	if [ -n "$(TEST)" ] && [ "$$sanity" -eq 5 ]; then exit "$$regression"; fi; \
+	if [ -n "$(TEST)" ] && [ "$$regression" -eq 5 ]; then exit "$$sanity"; fi; \
+	if [ "$$sanity" -ne 0 ]; then exit "$$sanity"; fi; \
+	exit "$$regression"
 
 OSAC_MONO_DIR ?= /opt/osac
 

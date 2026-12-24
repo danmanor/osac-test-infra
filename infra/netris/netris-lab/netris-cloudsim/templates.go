@@ -704,10 +704,11 @@ runcmd:
         exit 1
     fi
     # The installer downloads more packages itself; a reset connection (curl exit 56)
-    # left the softgate without an agent. Run it up to three times, then fail cloud-init.
+    # left the softgate without an agent, and the package server was down for four
+    # minutes once. Run it up to seven times, about ten minutes, then fail cloud-init.
     # Each attempt starts with the lab resolver, which the installer replaces.
     rc=1
-    for attempt in 1 2 3; do
+    for attempt in 1 2 3 4 5 6 7; do
         echo 'nameserver {{ .dnsServer }}' > /etc/resolv.conf
         echo "netris-install: attempt $attempt started $(date -u +%H:%M:%S)"
         sh /root/netris-install.sh --lo $MAINIP --controller ` + controllerIP + ` --ctl-version $VERSION --hostname $HOSTNAME --auth $AUTHKEY --node-type softgate_hs --apt-repo $APT_REPO --debug
@@ -717,7 +718,7 @@ runcmd:
         sleep 30
     done
     if [ "$rc" -ne 0 ]; then
-        echo "netris-install: FAILED after 3 attempts" >&2
+        echo "netris-install: FAILED after 7 attempts" >&2
         echo 'nameserver {{ .dnsServer }}' > /etc/resolv.conf
         exit 1
     fi

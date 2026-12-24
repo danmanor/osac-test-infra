@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""How many pytest workers the Netris make targets start.
+"""What the Netris jobs run at the same time.
 
 Run: python3 -I .github/scripts/netris_parallel_tests_test.py
 """
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -21,13 +25,95 @@ def workers(target: str) -> list[int]:
 
 
 class WorkersTest(unittest.TestCase):
-    def test_sanity_runs_one_worker_per_bare_metal_host(self) -> None:
-        # Three of its tests hold a host, and the Netris lab has three.
-        self.assertEqual(workers("test-bmaas-sanity"), [3])
+    def test_sanity_runs_one_worker_per_test(self) -> None:
+        # Three of its four tests hold one of the three hosts, the fourth holds none.
+        self.assertEqual(workers("test-bmaas-sanity"), [4])
+
+    def test_osac_does_not_undo_the_sanity_workers(self) -> None:
+        # Its pyproject.toml keeps the tests of a file on one worker, and two of the long ones share a file.
+        # Its conftest.py runs everything serially when the path is tests/e2e/bmaas/.
+        for target in ("test-bmaas-sanity", "test-bmaas-sanity-regression"):
+            recipe = subprocess.run(["make", "-n", target], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+            self.assertRegex(recipe, r"uv run pytest tests/e2e/bmaas/sanity/ .*-n 4 --dist load ", target)
+
+    def test_regression_runs_alone_after_the_sanity_tests(self) -> None:
+        # One of its tests takes every host, another checks that the inventory did not change.
+        self.assertEqual(workers("test-bmaas-sanity-regression"), [4, 0])
+
+    def test_both_tiers_run_and_either_can_fail_the_suite(self) -> None:
+        # (sanity, regression, TEST filter) -> exit code; pytest exits with 5 when the filter leaves no test.
+        cases = {(0, 0, ""): 0, (1, 0, ""): 1, (0, 1, ""): 1, (5, 0, ""): 5, (5, 0, "cpu"): 0, (5, 5, "typo"): 5}
+        for (sanity, regression, test), wanted in cases.items():
+            with tempfile.TemporaryDirectory() as tmp:
+                uv = Path(tmp) / "uv"
+                uv.write_text(
+                    f"""#!/bin/sh
+echo "$*" >> {tmp}/calls
+case "$*" in *'bmaas/sanity/ '*) exit {sanity} ;; *) exit {regression} ;; esac
+""",
+                    encoding="utf-8",
+                )
+                uv.chmod(0o755)
+                run = subprocess.run(
+                    [
+                        "make",
+                        "test-bmaas-sanity-regression",
+                        f"OSAC_MONO_DIR={tmp}",
+                        f"REPORTS_DIR={tmp}/r",
+                        f"TEST={test}",
+                    ],
+                    cwd=ROOT,
+                    env={"PATH": f"{tmp}:{os.environ['PATH']}"},
+                    capture_output=True,
+                    text=True,
+                )
+                said = f"sanity {sanity}, regression {regression}, TEST={test}: {run.stdout}"
+                self.assertEqual(run.returncode, 0 if wanted == 0 else 2, said)
+                if wanted:
+                    self.assertIn(f"Error {wanted}", run.stderr, said)
+                self.assertEqual(len((Path(tmp) / "calls").read_text().splitlines()), 2, said)
 
     def test_networking_stays_serial(self) -> None:
         # One ordered module that holds all three hosts at once.
         self.assertEqual(workers("test-bmaas"), [0])
+
+
+class InstallOrderTest(unittest.TestCase):
+    def plan(self, *variables: str) -> str:
+        command = ["make", "-n", "-C", str(ROOT / "infra/netris"), "run-osac-setup", "DEPLOY_SUITE=bmaas", *variables]
+        env = {"PATH": os.environ["PATH"]}
+        return subprocess.run(command, capture_output=True, text=True, check=True, env=env).stdout
+
+    def test_ci_waits_for_the_images_only_before_the_application_chart(self) -> None:
+        plan = self.plan("RUNNER_TEMP=/runner/temp")
+        script = ROOT / "scripts/ec2-runner/build-components.sh"
+        wait = f"COMPONENT_STATE_DIR='/runner/temp/component-build' {script}"
+        order = [plan.index(step) for step in ("make install-infra \\", f"{wait} wait", "make install-osac \\")]
+        self.assertEqual(order, sorted(order))
+        self.assertIn(f"|| {{ {wait} abort; exit 1; }}", plan)
+
+    def test_a_deploy_outside_ci_has_no_images_to_wait_for(self) -> None:
+        self.assertNotIn("build-components.sh", self.plan())
+
+
+class GatherTest(unittest.TestCase):
+    def test_both_diagnostics_run_and_either_can_fail_the_step(self) -> None:
+        for suite in ("bmaas", "vmaas", "caas"):
+            path = ROOT / f".github/workflows/e2e-{suite}-netris-full-install.yml"
+            steps = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]["e2e"]["steps"]
+            step = next(s for s in steps if s.get("name") == "Gather infra and management cluster diagnostics")
+            for failing, code in (("none", 0), ("gather-infra", 1), ("gather-mgmt-cluster", 1)):
+                with tempfile.TemporaryDirectory() as tmp:
+                    make = Path(tmp) / "make"
+                    make.write_text(f'#!/bin/sh\necho "ran $*"\ncase "$*" in *{failing}*) exit 2 ;; esac\n')
+                    make.chmod(0o755)
+                    env = {"PATH": f"{tmp}:{os.environ['PATH']}", "RUNNER_TEMP": tmp}
+                    run = subprocess.run(
+                        ["bash", "-eo", "pipefail", "-c", step["run"]], cwd=tmp, env=env, capture_output=True, text=True
+                    )
+                self.assertEqual(run.returncode, code, f"{suite}, {failing}: {run.stderr}")
+                for target in ("gather-infra", "gather-mgmt-cluster"):
+                    self.assertIn(target, run.stdout, f"{suite}, {failing}")
 
 
 if __name__ == "__main__":

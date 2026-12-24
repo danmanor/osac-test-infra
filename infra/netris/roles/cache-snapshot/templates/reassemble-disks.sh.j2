@@ -1,0 +1,37 @@
+#!/bin/bash
+# Reassembles the disks of the snapshot flavor from the chunks in its OCI layers.
+# disk-0.qcow2 appears last: it marks the flavor as cached.
+set -euo pipefail
+shopt -s nullglob
+trap 'rm -rf "{{ _oci_tmp.path }}"' EXIT
+
+# reassemble <disk> <layer digest>...
+reassemble() {
+  local part="{{ snapshot_flavor_dir }}/disk-$1.qcow2.part" work="{{ _oci_tmp.path }}/disk-$1" digest chunk
+  shift
+  mkdir -p "${work}/chunks"
+  : > "${part}"
+  for digest in "$@"; do
+    tar xf "{{ _oci_tmp.path }}/oci/blobs/sha256/${digest}" -C "${work}"
+    for chunk in "${work}"/chunks/*.zst; do
+      zstd -dc "${chunk}" >> "${part}"
+      rm -f "${chunk}"
+    done
+    for chunk in "${work}"/chunks/*.gz; do
+      pigz -dc "${chunk}" >> "${part}"
+      rm -f "${chunk}"
+    done
+  done
+}
+
+pids=()
+{% for disk in _disk_layer_map %}
+reassemble {{ disk.index }} {{ disk.layers | join(' ') }} &
+pids+=("$!")
+{% endfor %}
+for pid in "${pids[@]}"; do
+  wait "${pid}"
+done
+{% for disk in _disk_layer_map | sort(attribute='index', reverse=true) %}
+mv "{{ snapshot_flavor_dir }}/disk-{{ disk.index }}.qcow2.part" "{{ snapshot_flavor_dir }}/disk-{{ disk.index }}.qcow2"
+{% endfor %}
