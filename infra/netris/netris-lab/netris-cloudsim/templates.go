@@ -713,7 +713,16 @@ runcmd:
         sh /root/netris-install.sh --lo $MAINIP --controller ` + controllerIP + ` --ctl-version $VERSION --hostname $HOSTNAME --auth $AUTHKEY --node-type softgate_hs --apt-repo $APT_REPO --debug
         rc=$?
         echo "netris-install: installer exited $rc at $(date -u +%H:%M:%S) (attempt $attempt)"
-        [ "$rc" -eq 0 ] && break
+        if [ "$rc" -eq 0 ]; then
+            # Left there when an earlier attempt failed after it installed the agent:
+            # this one was an upgrade, which does not activate the network settings.
+            if [ -s /tmp/ifupdown-generated-config ]; then
+                echo "netris-install: activating the network settings of an earlier attempt"
+                mv /tmp/ifupdown-generated-config /etc/network/interfaces
+                echo 'network: {config: disabled}' > /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
+            fi
+            break
+        fi
         sleep 30
     done
     if [ "$rc" -ne 0 ]; then
