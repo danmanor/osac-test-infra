@@ -37,7 +37,7 @@
 #                  script's header for why it's per-run, not shared
 #
 # Optional env vars:
-#   RUNNER_VERSION   GitHub Actions runner version (default: 2.337.0)
+#   RUNNER_VERSION   GitHub Actions runner version (default: 2.339.1)
 #   RUNNER_CONNECT_TIMEOUT_SECONDS  timeout waiting for the runner to report
 #                    it has actually connected to GitHub (default 60). A
 #                    systemd "active" unit only proves the process is still
@@ -61,7 +61,7 @@ RED="\e[31m"
 : "${JIT_CONFIG:?JIT_CONFIG is required}"
 : "${KNOWN_HOSTS_FILE:?KNOWN_HOSTS_FILE is required}"
 
-RUNNER_VERSION="${RUNNER_VERSION:-2.337.0}"
+RUNNER_VERSION="${RUNNER_VERSION:-2.339.1}"
 RUNNER_CONNECT_TIMEOUT_SECONDS="${RUNNER_CONNECT_TIMEOUT_SECONDS:-60}"
 RUNNER_DIR="/opt/actions-runner"
 SERVICE_NAME="osac-ephemeral-runner"
