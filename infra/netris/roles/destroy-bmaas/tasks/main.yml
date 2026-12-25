@@ -170,9 +170,9 @@
   register: _bmh_delete
   changed_when: "'deleted' in _bmh_delete.stdout"
 
-- name: Delete BMC credential secrets
+- name: Delete BMC credential and ramdisk network secrets
   ansible.builtin.command:
-    cmd: oc delete secret {{ item }}-bmc-secret -n {{ bmaas_bmh_namespace }} --ignore-not-found
+    cmd: oc delete secret {{ item }}-bmc-secret {{ item }}-ramdisk-network -n {{ bmaas_bmh_namespace }} --ignore-not-found
   environment:
     KUBECONFIG: /root/.kube/config
   loop: "{{ bmaas_vms }}"

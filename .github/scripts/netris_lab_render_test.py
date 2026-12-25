@@ -291,5 +291,58 @@ exit 0
                     self.assertLess(script.index("disk-1.qcow2.part\" \""), script.index("disk-0.qcow2.part\" \""))
 
 
+class HostRegistrationTest(unittest.TestCase):
+    def test_the_ramdisk_does_not_wait_for_an_address_on_the_unused_fabric_nic(self) -> None:
+        # The ramdisk waits 60 seconds on every boot for a NIC that no DHCP server answers.
+        tasks = yaml.safe_load((NETRIS / "roles/setup-bmaas/tasks/main.yml").read_text(encoding="utf-8"))
+        names = ("Compute tenant", "Create ramdisk network", "Create BareMetalHost")
+        wanted = [task for task in tasks if task["name"].startswith(names)]
+        hosts = ["h01", "h02"]
+        macs = {"h01": ["52:00:00:00:01:09", "52:00:00:00:01:10"], "h02": ["52:00:00:00:02:09", "52:00:00:00:02:10"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = Path(tmp, "oc")
+            stub.write_text(f"#!/bin/sh\n(echo ---; cat) >>{tmp}/applied\n", encoding="utf-8")
+            stub.chmod(0o755)
+            facts = {
+                "bmaas_vms": hosts,
+                "bmaas_bmit_name": "x",
+                "_vm_uuids": {"results": [{"stdout": host} for host in hosts]},
+                "_vm_macs": {"results": [{"stdout": "52:54:00:00:00:01"} for _ in hosts]},
+                "_vm_fabric_macs": {"results": [{"stdout_lines": macs[host]} for host in hosts]},
+            }
+            play = {
+                "hosts": "localhost",
+                "connection": "local",
+                "gather_facts": False,
+                "vars_files": [
+                    str(NETRIS / "netris-lab/group_vars/all.yml"),
+                    str(NETRIS / "inventory/group_vars/all.yml"),
+                ],
+                "vars": facts,
+                "tasks": wanted,
+            }
+            playbook = Path(tmp, "play.yml")
+            playbook.write_text(yaml.safe_dump([play]), encoding="utf-8")
+            run = subprocess.run(
+                ["ansible-playbook", "-i", "localhost,", str(playbook)],
+                env={**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}"},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            applied = [doc for doc in yaml.safe_load_all(Path(tmp, "applied").read_text(encoding="utf-8")) if doc]
+        secrets = {doc["metadata"]["name"]: doc for doc in applied if doc["kind"] == "Secret"}
+        for host in (doc for doc in applied if doc["kind"] == "BareMetalHost"):
+            secret = secrets.pop(host["spec"]["preprovisioningNetworkDataName"])
+            # Only this key: under "networkData" the deployed system would get it too.
+            self.assertEqual(list(secret["stringData"]), ["nmstate"])
+            nics = yaml.safe_load(secret["stringData"]["nmstate"])["interfaces"]
+            # The first fabric NIC gets its address from the provisioning V-Net.
+            self.assertEqual([nic["mac-address"] for nic in nics], macs[host["metadata"]["name"]][1:])
+            self.assertEqual([(nic["ipv4"], nic["ipv6"]) for nic in nics], [({"enabled": False}, {"enabled": False})])
+        self.assertEqual(secrets, {})
+        self.assertEqual(len(applied), 4)
+
+
 if __name__ == "__main__":
     unittest.main()
