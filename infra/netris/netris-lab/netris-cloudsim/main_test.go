@@ -517,8 +517,8 @@ func runSoftgateInstall(t *testing.T, exits ...int) (int, string) {
 func runSoftgateInstallIn(t *testing.T, root string, exits ...int) (int, string) {
 	t.Helper()
 	cloudInit := prepareCloudInitSG(sgCloudInitArgs(), false)
-	start := strings.Index(cloudInit, "    rc=1\n    for attempt in 1 2 3; do")
-	failed := `echo "netris-install: FAILED after 3 attempts" >&2`
+	start := strings.Index(cloudInit, "    rc=1\n    for attempt in 1 2 3 4 5 6 7; do")
+	failed := `echo "netris-install: FAILED after 7 attempts" >&2`
 	end := strings.Index(cloudInit, failed)
 	if start < 0 || end < 0 {
 		t.Fatal("softgate cloud-init must retry the Netris installer and log a final failure")
@@ -624,9 +624,14 @@ func TestSoftgateRetriesTheNetrisInstaller(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "installed") || !strings.Contains(out, "attempt 2") {
 		t.Fatalf("a failed installer run must be retried, exit %d, output:\n%s", code, out)
 	}
-	code, out = runSoftgateInstall(t, 56, 56, 56)
-	if code == 0 || strings.Contains(out, "installed") || !strings.Contains(out, "FAILED after 3 attempts") {
-		t.Fatalf("three failed installer runs must fail cloud-init, exit %d, output:\n%s", code, out)
+	// Netris's package server was down for four minutes once, longer than three attempts last.
+	code, out = runSoftgateInstall(t, 100, 100, 100, 100, 100, 0)
+	if code != 0 || !strings.Contains(out, "attempt 6") {
+		t.Fatalf("the installer must outlast an outage of several minutes, exit %d, output:\n%s", code, out)
+	}
+	code, out = runSoftgateInstall(t, 56, 56, 56, 56, 56, 56, 56)
+	if code == 0 || strings.Contains(out, "installed") || !strings.Contains(out, "FAILED after 7 attempts") {
+		t.Fatalf("seven failed installer runs must fail cloud-init, exit %d, output:\n%s", code, out)
 	}
 }
 
@@ -720,7 +725,7 @@ func TestStoppedVMsAreCreatedWithoutBooting(t *testing.T) {
 func TestSoftgateDoesNotWaitForNetworkdAfterTheAgentInstall(t *testing.T) {
 	script := shellify(userData(t, prepareCloudInitSG(sgCloudInitArgs(), false)))
 	// After the failure branch: a successful install has to reach it too.
-	failure := strings.Index(script, "netris-install: FAILED after 3 attempts")
+	failure := strings.Index(script, "netris-install: FAILED after 7 attempts")
 	end := strings.Index(script[max(failure, 0):], "\nfi\n")
 	if failure < 0 || end < 0 {
 		t.Fatalf("no failure branch found after the install (failure=%d end=%d)", failure, end)

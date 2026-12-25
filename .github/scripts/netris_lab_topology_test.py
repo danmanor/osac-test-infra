@@ -7,6 +7,7 @@ import importlib.util
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -96,6 +97,9 @@ class RulesTest(unittest.TestCase):
         # A test suite without its own rule falls back to the deploy suite.
         self.assertIn("suite caas", errors("caas", "caas_networking", servers=1)[0])
 
+    def test_sanity_and_regression_need_every_host(self) -> None:
+        self.assertIn("suite bmaas-sanity-regression", errors("bmaas", "bmaas-sanity-regression", servers=3)[0])
+
     def test_every_broken_rule_is_reported(self) -> None:
         self.assertEqual(len(errors(spines=3, leaves=3, servers=0)), 3)
 
@@ -144,6 +148,20 @@ class WorkflowTest(unittest.TestCase):
                 self.assertIn(name, offered, path.name)
                 self.assertEqual(passed[0][name], f"${{{{ inputs.{name} || '' }}}}", path.name)
         self.assertEqual(forwarding, 4)
+
+    def test_a_branch_without_the_rules_is_not_refused(self) -> None:
+        # /test runs main's workflow, which asks for a size, on the scripts of the pull request.
+        for suite in ("bmaas", "vmaas", "caas"):
+            jobs = yaml.safe_load((WORKFLOWS / f"e2e-{suite}-netris-full-install.yml").read_text())["jobs"]
+            check = next(step for step in jobs["authorize"]["steps"] if step.get("name") == "Validate lab topology")
+            env = {"PATH": os.environ["PATH"], "DEPLOY_SUITE": suite, "TEST_SUITE": "", "LAB_LEAVES": "3"}
+            with tempfile.TemporaryDirectory() as old_branch:
+                for cwd, code, said in ((old_branch, 0, "::warning"), (ROOT, 1, "LAB_LEAVES=3")):
+                    run = subprocess.run(
+                        ["bash", "-e", "-c", check["run"]], cwd=cwd, env=env, capture_output=True, text=True
+                    )
+                    self.assertEqual(run.returncode, code, f"{suite}: {run.stderr}")
+                    self.assertIn(said, run.stdout + run.stderr, suite)
 
     def test_test_suite_reaches_the_rules_and_the_tests(self) -> None:
         for suite in ("bmaas", "vmaas"):

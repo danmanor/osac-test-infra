@@ -84,11 +84,26 @@ variable that is not set keeps its default from `netris-lab/topology-defaults.js
 
 - **Make:** `LAB_SPINES=1 LAB_LEAVES=1 make e2e INFRA=netris DEPLOY_SUITE=vmaas`. Every later
   target of that lab needs the same values, so `export` them. Changing the counts of a running lab is
-  not supported: destroy it first.
+  not supported: destroy it first. Redeploy a lab only while nothing uses its bare metal hosts: an
+  update of their VMs starts them for a moment.
 - **Workflows:** the inputs `lab-spines`, `lab-leaves`, `lab-general-softgates`, `lab-snat-softgates`,
   `lab-servers`, `lab-oob` and `lab-{switch,softgate,ocp,host}-{memory-gb,vcpu}` of the VMaaS, BMaaS and CaaS Netris workflows. A caller sets its own, for
   example `lab-leaves: "1"`; its manual dispatch has the same inputs.
   The `stretched` choice of the VMaaS workflow runs only the stretched tests, on the `full` deployment.
+
+The CI suites run on the defaults: their server has room to spare, and a smaller lab saves them no time.
+
+**Smallest lab for local development.** On a machine with less memory, this is the smallest lab that
+passed the suites. It has no traffic between leaves and no failover:
+
+```bash
+export LAB_SPINES=1 LAB_LEAVES=1 LAB_GENERAL_SOFTGATES=1 LAB_SNAT_SOFTGATES=1
+export LAB_SWITCH_MEMORY_GB=4 LAB_SOFTGATE_MEMORY_GB=4 LAB_OCP_VCPU=16
+# VMaaS: its test VMs reserve memory on the OCP node, about 4.3 GiB each
+export LAB_OCP_MEMORY_GB=56 LAB_SWITCH_VCPU=2
+# or BMaaS
+export LAB_OCP_MEMORY_GB=48 LAB_HOST_MEMORY_GB=4 LAB_HOST_VCPU=2
+```
 
 | Variable | Default | Allowed | Why |
 |---|---|---|---|
@@ -277,7 +292,7 @@ The test-suite targets are:
 | `vmaas` | `test-vmaas` | `tests/e2e/networking/vmaas/test_vmaas_networking.py`, then its billing files |
 | `bmaas` | `test-bmaas` | `tests/e2e/networking/bmaas/` |
 | `bmaas-sanity` | `test-bmaas-sanity` | `tests/e2e/bmaas/sanity/` |
-| `bmaas-sanity-regression` | `test-bmaas-sanity-regression` | `tests/e2e/bmaas/`, `-m "sanity or regression"` |
+| `bmaas-sanity-regression` | `test-bmaas-sanity-regression` | `tests/e2e/bmaas/`: the sanity tests, all at once, then the regression tier, serial |
 | `full` | `test-full` | `tests/e2e/` minus `networking/vmaas`, `networking/bmaas`, and `networking/caas`, serial |
 | `stretched` | `test-stretched` | `tests/e2e/networking/stretched/` |
 
@@ -1103,7 +1118,7 @@ The flow runs three Ansible roles in sequence:
 
 The server-side Netris port names (for example, `eth9` for data and `eth10` for underlay) are not Linux interface names inside h00. The deployment discovers the guest MAC for each port from Netris, the leaf interface, and libvirt, then resolves the current guest interface name by MAC. It also resolves the management interface from its IP before applying reverse-path filtering. It fails closed if a port, tunnel, or guest MAC mapping is ambiguous. Cloudsim's `/root/.cloudsim_aliases` provides the management IP; set `ocp_vm_mgmt_ip` only if those aliases are unavailable.
 
-The snapshot flavor is pulled and cached during `make setup-infra` (one-time ~60GB download). Subsequent deploys use copy-on-write overlays, so only changed blocks are written.
+The snapshot flavor is pulled and cached during `make setup-infra` (one-time ~60GB download); a systemd unit, `osac-snapshot-disks`, writes its disks while the lab is deployed, and `make deploy-ocp` waits for them. Subsequent deploys use copy-on-write overlays, so only changed blocks are written.
 
 ## How deploy-osac Works
 
@@ -1111,7 +1126,7 @@ The snapshot flavor is pulled and cached during `make setup-infra` (one-time ~60
 
 1. **`prep-osac`** (Ansible) — clones the OSAC mono-repo, validates the selected profile and its Netris overlay, resolves the OCP release CLI image, and writes the generated lab-specific values to `values/<profile>/netris-runtime.yaml`. That file includes credentials, is mode `0600`, and is ignored by Git. The `Allow HTTP Netris controller URL` task patches the cloned aap chart (`osac-aap/charts/aap/templates/config-as-code-secret.yaml`) to accept the lab's plain-HTTP controller URL. The role also copies the license and pull secret into the profile directory and sets up a socat forwarder for OCP ingress on port 9444. It deliberately leaves the issuer values at the chart defaults: the controller, UI and AAP jobs fetch an issuer token during startup, and no pod can reach `:9444` until the Keycloak host alias exists.
 
-2. **`run-osac-setup`** (shell) — runs `make install-infra` and then `make install-osac` in `osac-installer`. It passes `OSAC_PROFILE` plus the profile's static `netris.yaml` and generated `netris-runtime.yaml` overlays. The infrastructure install deploys the required operators and prerequisites; the OSAC install deploys the application chart and runs its hooks.
+2. **`run-osac-setup`** (shell) — runs `make install-infra` and then `make install-osac` in `osac-installer`. It passes `OSAC_PROFILE` plus the profile's static `netris.yaml` and generated `netris-runtime.yaml` overlays. The infrastructure install deploys the required operators and prerequisites; the OSAC install deploys the application chart and runs its hooks. In CI the component images are still being built and loaded onto the node during the first install; the second one waits for them.
 
 3. **`ingress-forward`** (Ansible, only when `INGRESS_FORWARD` is `true`; see [Accessing OCP Routes](#accessing-ocp-routes)) — reconciles what the installer's own `--set` flags override: `KC_HOSTNAME` and `KC_HOSTNAME_BACKCHANNEL_DYNAMIC` on Keycloak, the `osac-ui` ConfigMap issuer, the operator issuer ConfigMap, the fulfillment auth flags, the Keycloak host alias on the OSAC workloads, and the `osac-ui` client callback. It verifies the advertised issuer, the UI route and the aliases.
 

@@ -387,6 +387,42 @@
   register: _bmc_secret
   changed_when: "'created' in _bmc_secret.stdout or 'configured' in _bmc_secret.stdout"
 
+# Only one fabric NIC gets an address while Ironic's ramdisk runs, from the
+# provisioning V-Net. The ramdisk waited 60 seconds on every boot for the others.
+# The nmstate key is read for the ramdisk only, not for the deployed system.
+- name: Create ramdisk network secrets
+  ansible.builtin.shell:
+    cmd: |
+      oc apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: {{ item }}-ramdisk-network
+        namespace: {{ bmaas_bmh_namespace }}
+      type: Opaque
+      stringData:
+        nmstate: |
+          interfaces:
+      {% for name, mac in _tenant_iface_names | zip(_vm_fabric_macs.results[idx].stdout_lines) if name != bmaas_provisioning_fabric_iface %}
+            - name: {{ name }}
+              type: ethernet
+              state: up
+              identifier: mac-address
+              mac-address: "{{ mac }}"
+              ipv4:
+                enabled: false
+              ipv6:
+                enabled: false
+      {% endfor %}
+      EOF
+  environment:
+    KUBECONFIG: /root/.kube/config
+  loop: "{{ bmaas_vms }}"
+  loop_control:
+    index_var: idx
+  register: _ramdisk_network
+  changed_when: "'created' in _ramdisk_network.stdout or 'configured' in _ramdisk_network.stdout"
+
 - name: Create BareMetalHost resources
   ansible.builtin.shell:
     cmd: |
@@ -409,6 +445,7 @@
         bootMACAddress: "{{ _vm_macs.results[idx].stdout | trim }}"
         bootMode: UEFI
         automatedCleaningMode: metadata
+        preprovisioningNetworkDataName: {{ item }}-ramdisk-network
         rootDeviceHints:
           deviceName: /dev/vda
         bmc:

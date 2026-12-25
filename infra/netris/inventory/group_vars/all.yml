@@ -124,6 +124,8 @@ aap_project_git_branch: ""
 # snapshot only provides the single-node OCP cluster.
 snapshot_flavor_image: "quay.io/osac-project/cluster-flavors:sno-4-22"
 snapshot_flavor_dir: "/var/cache/netris-lab/cluster-flavors/sno-4-22"
+# systemd unit that writes the disks there, started by setup-infra
+snapshot_disks_unit: osac-snapshot-disks
 snapshot_recert_image: "quay.io/osac-project/recert:latest"
 # Target OS disk size for every snapshot restore.
 ocp_snapshot_disk_gb: 300

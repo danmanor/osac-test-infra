@@ -35,6 +35,9 @@ echo "podman $*" >> "${STUB_LOG}"
 case "$1" in
   build)
     sleep "${STUB_BUILD_SLEEP:-0}"
+    if [[ "$*" == *"${STUB_GATED_TAG:-no such tag}"* ]]; then
+      until [[ -e "${STUB_LOG}.gate" ]]; do sleep 0.1; done
+    fi
     echo "stub build output for $*"
     # Builds run at once: mkdir gives each failure to exactly one of them.
     for n in $(seq 1 "${STUB_BUILD_FAILURES:-0}"); do
@@ -85,7 +88,6 @@ STUB
 chmod +x "${WORK}/bin/"*
 
 export PATH="${WORK}/bin:${PATH}"
-export STUB_LOG="${WORK}/calls.log"
 export COMPONENT_PYTHON="${WORK}/bin/fake-python"
 export GITHUB_RUN_ID=777
 export OSAC_REPO=https://example.test/osac.git
@@ -111,11 +113,12 @@ reset() {
   CURRENT="$1"
   export COMPONENT_STATE_DIR="${WORK}/state-$1"
   export GITHUB_OUTPUT="${WORK}/output-$1"
+  export STUB_LOG="${WORK}/calls-$1.log"
   rm -rf "${COMPONENT_STATE_DIR}"
   : > "${STUB_LOG}"
   rm -rf "${STUB_LOG}".failure-*
   : > "${GITHUB_OUTPUT}"
-  unset STUB_FAILING_TAG STUB_FETCH_FAILURES STUB_BUILD_FAILURES STUB_PODMAN_RC STUB_BUILD_SLEEP STUB_PODMAN_PULL_RC STUB_IMAGE_INSPECT_RC
+  unset STUB_GATED_TAG STUB_FAILING_TAG STUB_FETCH_FAILURES STUB_BUILD_FAILURES STUB_PODMAN_RC STUB_BUILD_SLEEP STUB_PODMAN_PULL_RC STUB_IMAGE_INSPECT_RC
   export COMPONENTS_JSON_INPUT='[]'
 }
 
@@ -172,7 +175,7 @@ test_build_fails_when_podman_fails() {
   export STUB_PODMAN_RC=1
   run build
   [[ "${RC}" -ne 0 ]] || fail "expected a non-zero exit"
-  [[ ! -e "${COMPONENT_STATE_DIR}/overrides.json" ]] || fail "overrides.json was written after a failed build"
+  [[ -z "$(ls "${COMPONENT_STATE_DIR}"/component-*.built 2> /dev/null)" ]] || fail "a failed image is marked as built"
 }
 
 test_build_runs_the_images_at_once() {
@@ -191,7 +194,7 @@ test_one_failed_image_fails_the_build() {
   run build
   [[ "${RC}" -ne 0 ]] || fail "expected a non-zero exit"
   assert_contains "${OUT}" "::error::osac_operator_image did not build" "the failed image is named"
-  [[ ! -e "${COMPONENT_STATE_DIR}/overrides.json" ]] || fail "overrides.json was written after a failed build"
+  [[ ! -e "${COMPONENT_STATE_DIR}/component-1.built" ]] || fail "the failed image is marked as built"
 }
 
 test_abort_prints_the_log_of_an_unfinished_image() {
@@ -262,7 +265,7 @@ test_requires_state_dir() {
 # Waits up to 15 seconds for the detached builder to record its exit code.
 wait_for_status() {
   for _ in $(seq 1 150); do
-    [[ -f "${COMPONENT_STATE_DIR}/status" ]] && return 0
+    [[ -f "${COMPONENT_STATE_DIR}/build.status" ]] && return 0
     sleep 0.1
   done
   fail "the detached build never wrote a status"
@@ -276,9 +279,9 @@ test_start_returns_before_build_finishes() {
   assert_eq "${RC}" 0 "exit code (${OUT})"
   [[ $((SECONDS - began)) -lt 2 ]] || fail "start took $((SECONDS - began))s, it must not wait for the build"
   [[ -s "${COMPONENT_STATE_DIR}/build.pid" ]] || fail "build.pid is missing"
-  [[ ! -e "${COMPONENT_STATE_DIR}/status" ]] || fail "status exists before the build can have finished"
+  [[ ! -e "${COMPONENT_STATE_DIR}/build.status" ]] || fail "status exists before the build can have finished"
   wait_for_status
-  assert_eq "$(cat "${COMPONENT_STATE_DIR}/status" 2>&1)" 0 "status"
+  assert_eq "$(cat "${COMPONENT_STATE_DIR}/build.status" 2>&1)" 0 "status"
 }
 
 test_load_success() {
@@ -287,19 +290,85 @@ test_load_success() {
   wait_for_status
   run load
   assert_eq "${RC}" 0 "exit code (${OUT})"
-  assert_contains "${OUT}" "stub build output for" "build log in the load output"
+  assert_eq "$(cat "${GITHUB_OUTPUT}")" "overrides=${CORE_OVERRIDES}" "step output"
+  run wait
+  assert_eq "${RC}" 0 "exit code of wait (${OUT})"
+  assert_contains "${OUT}" "stub build output for" "build log in the wait output"
+  assert_contains "${OUT}" "Loaded localhost/component-5:777 in " "load log in the wait output"
   assert_eq "$(count_calls '^oc debug node/node-a ')" 6 "oc debug count"
   assert_eq "$(count_calls '^podman save localhost/component-')" 6 "podman save count"
-  assert_eq "$(cat "${GITHUB_OUTPUT}")" "overrides=${CORE_OVERRIDES}" "step output"
 }
 
-test_load_waits_for_running_build() {
-  reset load_waits_for_running_build
-  export STUB_BUILD_SLEEP=1
+test_load_does_not_wait_for_the_build() {
+  reset load_does_not_wait_for_the_build
+  export STUB_GATED_TAG=component-  # no build ends before the gate opens
   run start
   run load
   assert_eq "${RC}" 0 "exit code (${OUT})"
+  : > "${STUB_LOG}.gate"
+  assert_eq "$(cat "${GITHUB_OUTPUT}")" "overrides=${CORE_OVERRIDES}" "step output"
+  run wait
+  assert_eq "${RC}" 0 "exit code of wait (${OUT})"
   assert_eq "$(count_calls '^oc debug node/node-a ')" 6 "oc debug count"
+}
+
+test_an_image_is_loaded_while_another_still_builds() {
+  reset an_image_is_loaded_while_another_still_builds
+  export STUB_GATED_TAG=component-2:777
+  run start
+  run load
+  for _ in $(seq 1 300); do
+    [[ "$(count_calls '^podman save')" -eq 5 ]] && break
+    sleep 0.1
+  done
+  assert_eq "$(count_calls '^podman save')" 5 "podman save count while component-2 builds"
+  : > "${STUB_LOG}.gate"
+  run wait
+  assert_eq "${RC}" 0 "exit code (${OUT})"
+  assert_eq "$(grep '^podman save' "${STUB_LOG}" | tail -n 1)" "podman save localhost/component-2:777" "last image loaded"
+  assert_eq "$(count_calls '^podman save')" 6 "podman save count"
+}
+
+test_wait_fails_on_build_failure() {
+  reset wait_fails_on_build_failure
+  export STUB_GATED_TAG=component- STUB_PODMAN_RC=1
+  run start
+  run load
+  assert_eq "${RC}" 0 "exit code of load, before the build fails (${OUT})"
+  : > "${STUB_LOG}.gate"
+  run wait
+  [[ "${RC}" -ne 0 ]] || fail "expected a non-zero exit"
+  assert_contains "${OUT}" "stub build output for" "build log in the wait output"
+  assert_contains "${OUT}" "::error::The component image build failed" "error output"
+  assert_eq "$(count_calls '^oc debug')" 0 "oc debug count"
+}
+
+test_wait_fails_when_an_image_does_not_load() {
+  reset wait_fails_when_an_image_does_not_load
+  export LOAD_IMAGE_SCRIPT="${WORK}/failing-load.py"
+  echo 'raise SystemExit(1)' > "${LOAD_IMAGE_SCRIPT}"
+  run start
+  run load
+  run wait
+  [[ "${RC}" -ne 0 ]] || fail "expected a non-zero exit"
+}
+
+test_wait_without_a_load() {
+  reset wait_without_a_load
+  run wait
+  assert_eq "${RC}" 0 "a deploy outside CI builds no images (${OUT})"
+}
+
+test_wait_fails_when_the_loader_died() {
+  reset wait_fails_when_the_loader_died
+  mkdir -p "${COMPONENT_STATE_DIR}"
+  bash -c 'exit 0' &
+  local dead=$!
+  wait "${dead}"
+  echo "${dead}" > "${COMPONENT_STATE_DIR}/load.pid"
+  run wait
+  [[ "${RC}" -ne 0 ]] || fail "expected a non-zero exit"
+  assert_contains "${OUT}" "recorded no result" "error output"
 }
 
 test_load_fails_on_build_failure() {
@@ -348,6 +417,39 @@ test_load_times_out() {
   assert_eq "$(count_calls '^oc debug')" 0 "oc debug count"
 }
 
+test_the_load_times_out() {
+  reset the_load_times_out
+  export STUB_BUILD_SLEEP=60
+  run start
+  for _ in $(seq 1 300); do
+    [[ -f "${COMPONENT_STATE_DIR}/overrides.json" ]] && break
+    sleep 0.1
+  done
+  export COMPONENT_WAIT_SECONDS=3
+  run load
+  run wait
+  unset COMPONENT_WAIT_SECONDS
+  [[ "${RC}" -ne 0 ]] || fail "expected a non-zero exit"
+  assert_contains "${OUT}" "did not finish within 3 seconds" "error output"
+  run abort
+}
+
+test_abort_stops_a_running_load() {
+  reset abort_stops_a_running_load
+  export STUB_BUILD_SLEEP=20
+  run start
+  run load
+  local pid
+  pid=$(cat "${COMPONENT_STATE_DIR}/load.pid")
+  run abort
+  assert_eq "${RC}" 0 "exit code (${OUT})"
+  for _ in $(seq 1 30); do
+    kill -0 "${pid}" 2> /dev/null || break
+    sleep 0.1
+  done
+  ! kill -0 "${pid}" 2> /dev/null || fail "the loader is still running after abort"
+}
+
 test_abort_stops_running_build_and_prints_log() {
   reset abort_stops_running_build_and_prints_log
   export STUB_BUILD_SLEEP=20
@@ -373,9 +475,10 @@ test_abort_does_not_repeat_a_printed_log() {
   run start
   wait_for_status
   run load
+  run wait
   run abort
   assert_eq "${RC}" 0 "exit code (${OUT})"
-  [[ "${OUT}" != *"stub build output for"* ]] || fail "abort printed a build log that load already printed"
+  [[ "${OUT}" != *"stub build output for"* ]] || fail "abort printed a build log that wait already printed"
 }
 
 test_abort_without_a_build() {
@@ -384,32 +487,22 @@ test_abort_without_a_build() {
   assert_eq "${RC}" 0 "exit code (${OUT})"
 }
 
-test_build_core_only
-test_start_returns_before_build_finishes
-test_load_success
-test_load_waits_for_running_build
-test_load_fails_on_build_failure
-test_load_fails_when_builder_died
-test_load_fails_when_build_never_started
-test_load_times_out
-test_abort_stops_running_build_and_prints_log
-test_abort_does_not_repeat_a_printed_log
-test_abort_without_a_build
-test_build_ignores_overridden_core_keys
-test_build_rejects_unknown_image_key
-test_build_uses_venv_for_ansible_builder
-test_build_fails_when_podman_fails
-test_build_retries_failed_downloads
-test_build_runs_the_images_at_once
-test_one_failed_image_fails_the_build
-test_abort_prints_the_log_of_an_unfinished_image
-test_build_prepulls_and_retags_ubi_bases
-test_build_pulls_mirror_when_missing_locally
-test_build_falls_back_when_mirror_pull_fails
-test_requires_state_dir
+# All at once: each test has its own state directory and call log.
+names=() pids=()
+while read -r name; do
+  ("${name}"; exit "${FAILED}") > "${WORK}/${name}.out" 2>&1 &
+  names+=("${name}")
+  pids+=("$!")
+done < <(compgen -A function test_)
+for i in "${!pids[@]}"; do
+  wait "${pids[$i]}" && continue
+  FAILED=1
+  echo "--- ${names[$i]}" >&2
+  cat "${WORK}/${names[$i]}.out" >&2
+done
 
 if [[ "${FAILED}" -ne 0 ]]; then
   echo "build-components tests FAILED" >&2
   exit 1
 fi
-echo "build-components tests passed"
+echo "${#names[@]} build-components tests passed"

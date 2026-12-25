@@ -27,13 +27,24 @@ VMAAS_BILLING_FILES = test_external_ip_billing.py test_external_ip_reattach_bill
 # Storage over the tenant SNAT path. Separate from test-vmaas on purpose: the
 # default VMaaS target names its ordered module, so this file never joins it,
 # and a lab without the storage endpoint skips these tests.
-VMAAS_STORAGE_TEST ?= tests/e2e/networking/vmaas/test_vmaas_networking_storage.py
+# The first path that this osac checkout has: the tests moved in osac#3406, and this
+# target also runs older checkouts. The new layout adds the tenant lifecycle test
+# (a tenant's storage is created and removed on the real array); the operator keeps
+# the tenants' storage Secrets in the OSAC namespace.
+VMAAS_STORAGE_DIR = tests/e2e/storage/vmaas
+VMAAS_STORAGE_OLD = tests/e2e/networking/vmaas/test_vmaas_networking_storage.py
+VMAAS_STORAGE_TEST ?=
 test-vmaas-storage:
 	mkdir -p $(REPORTS_DIR)
 	cd $(OSAC_MONO_DIR) || exit 2; \
+	tests="$(VMAAS_STORAGE_TEST)"; \
+	if [ -z "$$tests" ] && [ -d $(VMAAS_STORAGE_DIR) ]; then \
+		tests="$(VMAAS_STORAGE_DIR) tests/e2e/storage/test_tenant_storage_lifecycle.py"; fi; \
+	tests="$${tests:-$(VMAAS_STORAGE_OLD)}"; \
 	OSAC_STORAGE_TIER="$${OSAC_VAST_NFS_TIER:?OSAC_VAST_NFS_TIER unset: run make setup-storage and load .env.infra}" \
 	OSAC_STORAGE_BLOCK_TIER="$${OSAC_VAST_BLOCK_TIER:-}" \
-	uv run pytest $(VMAAS_STORAGE_TEST) -x -n 0 -v --tb=short \
+	OSAC_STORAGE_CONFIG_NAMESPACE="$${OSAC_STORAGE_CONFIG_NAMESPACE:-$${OSAC_NAMESPACE:-osac-devel}}" \
+	uv run pytest $$tests -x -n 0 -v --tb=short \
 		--junitxml=$(abspath $(REPORTS_DIR))/vmaas-storage.xml
 
 test-vmaas:
@@ -70,21 +81,32 @@ test-bmaas:
 	mkdir -p $(REPORTS_DIR)
 	cd $(OSAC_MONO_DIR) && uv run pytest tests/e2e/networking/bmaas/ -x -n 0 -v --tb=short $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/bmaas-networking.xml
 
-# One worker per bare metal host of the lab: three of the tests each drive a full
-# BMI lifecycle on a host of their own against real Ironic. The Netris suite
+# One worker per test. Three of the four each drive a full BMI lifecycle against
+# real Ironic on a host of their own, and the lab has three; the fourth uses none.
+# --dist load, because osac's default keeps the tests of one file on one worker,
+# and two of the long ones share a file. The Netris suite
 # running this target needs a larger step timeout than the others
 # (test-timeout-minutes).
 test-bmaas-sanity:
 	mkdir -p $(REPORTS_DIR)
-	cd $(OSAC_MONO_DIR) && uv run pytest tests/e2e/bmaas/sanity/ -x -n 3 -v --tb=short $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/bmaas-sanity.xml
+	cd $(OSAC_MONO_DIR) && uv run pytest tests/e2e/bmaas/sanity/ -x -n 4 --dist load -v --tb=short $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/bmaas-sanity.xml
 
-# -n 0 keeps the BMH-consuming sanity and regression tests serial. Like the
-# sanity cohort, every test drives full BMI lifecycles against real Ironic, so
-# the Netris suite running this target needs a much larger step timeout than
-# the others (test-timeout-minutes).
+# The sanity tests share the hosts as in test-bmaas-sanity. The regression tests
+# run after them, one at a time: one takes every host, another checks that the
+# inventory did not change. Like the sanity cohort, every test drives full BMI
+# lifecycles against real Ironic, so the Netris suite running this target needs a
+# much larger step timeout than the others (test-timeout-minutes). A TEST filter
+# can leave one of the two without tests (pytest exits with 5).
 test-bmaas-sanity-regression:
 	mkdir -p $(REPORTS_DIR)
-	cd $(OSAC_MONO_DIR) && uv run pytest tests/e2e/bmaas/ -m "sanity or regression" -x -n 0 -v --tb=short $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/bmaas-sanity-regression.xml
+	@sanity=0; regression=0; cd $(OSAC_MONO_DIR); \
+	uv run pytest tests/e2e/bmaas/sanity/ -x -n 4 --dist load -v --tb=short $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/bmaas-sanity.xml || sanity=$$?; \
+	uv run pytest tests/e2e/bmaas/ -m "regression and not sanity" -x -n 0 -v --tb=short $(if $(TEST),-k "$(TEST)") -o log_file_mode=a --junitxml=$(abspath $(REPORTS_DIR))/bmaas-regression.xml || regression=$$?; \
+	echo "test-bmaas-sanity-regression: sanity exit $$sanity, regression exit $$regression"; \
+	if [ -n "$(TEST)" ] && [ "$$sanity" -eq 5 ]; then exit "$$regression"; fi; \
+	if [ -n "$(TEST)" ] && [ "$$regression" -eq 5 ]; then exit "$$sanity"; fi; \
+	if [ "$$sanity" -ne 0 ]; then exit "$$sanity"; fi; \
+	exit "$$regression"
 
 OSAC_MONO_DIR ?= /opt/osac
 
