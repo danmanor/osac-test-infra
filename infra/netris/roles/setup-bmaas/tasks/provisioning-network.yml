@@ -123,7 +123,7 @@
       when: _provisioning_vnet_create is skipped
 
     - name: Ensure provisioning V-Net has fabric ports attached
-      no_log: false
+      no_log: true
       ansible.builtin.uri:
         url: "{{ netris_controller_url }}/api/v2/vnet/{{ _provisioning_vnet_id }}"
         method: PUT
