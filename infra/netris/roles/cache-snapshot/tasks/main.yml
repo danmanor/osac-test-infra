@@ -4,8 +4,16 @@
     path: "{{ snapshot_flavor_dir }}/disk-0.qcow2"
   register: _flavor_cached
 
+- name: Check if the disks are being reassembled
+  ansible.builtin.command: systemctl is-active {{ snapshot_disks_unit }}
+  register: _disks_running
+  changed_when: false
+  failed_when: false
+
 - name: Pull and extract flavor image
-  when: not _flavor_cached.stat.exists
+  when:
+    - not _flavor_cached.stat.exists
+    - _disks_running.rc != 0
   block:
     - name: Require Quay credentials for the snapshot flavor image
       ansible.builtin.assert:
@@ -120,31 +128,6 @@
           {%- endfor -%}
           {{ ns.result }}
 
-    - name: Reassemble disk images from compressed chunks
-      ansible.builtin.shell:
-        cmd: |
-          set -eo pipefail
-          shopt -s nullglob
-          disk_file="{{ snapshot_flavor_dir }}/disk-{{ item.index }}.qcow2"
-          rm -f "${disk_file}"
-          mkdir -p "{{ _oci_tmp.path }}/chunks"
-          {% for digest in item.layers %}
-          blob="{{ _oci_tmp.path }}/oci/blobs/sha256/{{ digest }}"
-          tar xf "${blob}" -C "{{ _oci_tmp.path }}"
-          for chunk in "{{ _oci_tmp.path }}"/chunks/*.zst; do
-            zstd -dc "$chunk" >> "${disk_file}"
-            rm -f "$chunk"
-          done
-          for chunk in "{{ _oci_tmp.path }}"/chunks/*.gz; do
-            pigz -dc "$chunk" >> "${disk_file}"
-            rm -f "$chunk"
-          done
-          {% endfor %}
-        executable: /bin/bash
-      loop: "{{ _disk_layer_map }}"
-      loop_control:
-        label: "disk-{{ item.index }}.qcow2"
-
     - name: Set correct permissions on crypto directory
       ansible.builtin.file:
         path: "{{ snapshot_flavor_dir }}/crypto"
@@ -156,6 +139,26 @@
         mode: "0600"
       failed_when: false
 
+    # Only deploy-ocp needs the disks, so the lab is deployed meanwhile and
+    # restore-ocp waits for them. The script removes the OCI directory.
+    - name: Write the script that reassembles the disks
+      ansible.builtin.template:
+        src: reassemble-disks.sh.j2
+        dest: "{{ snapshot_flavor_dir }}/reassemble-disks.sh"
+        mode: "0755"
+
+    - name: Forget an earlier failed reassembly
+      ansible.builtin.command: systemctl reset-failed {{ snapshot_disks_unit }}
+      changed_when: false
+      failed_when: false
+
+    - name: Start reassembling the disks in the background
+      ansible.builtin.command: >-
+        systemd-run --unit={{ snapshot_disks_unit }}
+        /bin/bash {{ snapshot_flavor_dir }}/reassemble-disks.sh
+      register: _disks_started
+      changed_when: true
+
   always:
     - name: Remove temporary Quay auth file
       ansible.builtin.file:
@@ -166,8 +169,10 @@
       ansible.builtin.file:
         path: "{{ _oci_tmp.path }}"
         state: absent
-      when: _oci_tmp is defined and _oci_tmp.path is defined
+      when:
+        - _oci_tmp is defined and _oci_tmp.path is defined
+        - _disks_started is not defined or _disks_started is not success
 
 - name: Report flavor cache status
   ansible.builtin.debug:
-    msg: "Flavor {{ 'already cached' if _flavor_cached.stat.exists else 'pulled and cached' }} at {{ snapshot_flavor_dir }}"
+    msg: "Flavor {{ 'already cached' if _flavor_cached.stat.exists else 'pulled; its disks are reassembled by ' ~ snapshot_disks_unit }} at {{ snapshot_flavor_dir }}"

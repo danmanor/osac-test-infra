@@ -4,13 +4,18 @@
 #
 #   build-components.sh start   launch "build" detached and return at once
 #   build-components.sh build   build every image in the foreground
-#   build-components.sh load    wait for the build, load the images onto the
-#                               node and write the "overrides" step output
-#   build-components.sh abort   after a failed job: stop a running build and
-#                               print its log if "load" never did
+#   build-components.sh load    write the "overrides" step output and launch
+#                               "push" detached; needs the node, not the images
+#   build-components.sh push    load each image onto the node once it is built
+#   build-components.sh wait    wait for "push" and print both logs; does
+#                               nothing when no load was started
+#   build-components.sh abort   after a failure: stop what still runs and
+#                               print the logs that "wait" did not
 #
 # The build needs only podman and the OSAC commit, so a job starts it before
-# the lab and OCP deploy and collects the result once the node exists.
+# the lab and OCP deploy. Only the OSAC chart uses the images, so the job
+# installs the infrastructure charts meanwhile and waits before that chart
+# (run-osac-setup in infra/netris/Makefile).
 #
 # Fulfillment Service, OSAC Operator, the AAP execution environment, the
 # Bare-metal Fulfillment Operator, the metering service and the metering echo
@@ -27,23 +32,26 @@
 #                           venv, default /usr/bin/python3
 #   KUBECONFIG              (load) cluster that owns the node
 #   GITHUB_OUTPUT           (load) step output file
-#   COMPONENT_WAIT_SECONDS  (load) how long to wait for the build, default 1800
-#   COMPONENT_POLL_SECONDS  (load) poll interval, default 10
+#   COMPONENT_WAIT_SECONDS  (load, push) how long to wait for the build, default 1800
+#   COMPONENT_POLL_SECONDS  (load, push, wait) poll interval, default 5
+#   LOAD_IMAGE_SCRIPT       (push) replaces load_image_onto_node.py in tests
 #
 # Files in COMPONENT_STATE_DIR:
-#   component-N.log output of a running image build, moved to build.log when all end
-#   build.log       output of "build"            build.pid  the detached builder
-#   status          exit code of "build", written last
-#   log.printed     marks that build.log already went to the job log
-#   overrides.json  {"<ansible variable>": "<image tag>", ...}
-#   images.txt      one image tag per line, in build order
+#   overrides.json   {"<ansible variable>": "<image tag>", ...}, written before
+#                    the builds: the tags do not depend on them
+#   images.txt       one image tag per line, component 0 first
+#   component-N.log  output of a running image build, moved to build.log when all end
+#   component-N.built  marks an image that is ready to load
+#   build.log, build.pid, build.status  the detached "build"; the status is its
+#   load.log, load.pid, load.status     exit code, written last. Same for "push"
+#   log.printed      marks that the logs already went to the job log
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 UBI_MIRROR_SCRIPT="${SCRIPT_DIR}/../../.github/scripts/ubi-mirror.sh"
 # shellcheck source=.github/scripts/retry.sh
 source "${SCRIPT_DIR}/../../.github/scripts/retry.sh"
-LOAD_IMAGE_SCRIPT="${SCRIPT_DIR}/../../.github/scripts/load_image_onto_node.py"
+LOAD_IMAGE_SCRIPT="${LOAD_IMAGE_SCRIPT:-${SCRIPT_DIR}/../../.github/scripts/load_image_onto_node.py}"
 
 MODE="${1:-}"
 : "${COMPONENT_STATE_DIR:?COMPONENT_STATE_DIR is required}"
@@ -114,16 +122,17 @@ ansible_builder() {
   "${venv}/bin/ansible-builder" "$@"
 }
 
-# build_image <variable> <tag> <podman build arguments>
+# build_image <index> <variable> <tag> <podman build arguments>
 build_image() {
-  local var_name=$1 tag=$2 began=${SECONDS}
-  shift 2
+  local index=$1 var_name=$2 tag=$3 began=${SECONDS}
+  shift 3
   # Finished layers stay cached, so a second build only repeats the step that failed.
   if ! retry 2 podman build "$@"; then
     echo "::error::${var_name} did not build"
     return 1
   fi
   echo "Built ${var_name}=${tag} in $((SECONDS - began))s"
+  : > "${COMPONENT_STATE_DIR}/component-${index}.built"
 }
 
 build() {
@@ -213,11 +222,16 @@ build() {
     echo "::endgroup::"
   done
 
+  # By rename, so a reader never sees half a file; overrides.json last.
+  printf '%s\n' "${images[@]}" > "${COMPONENT_STATE_DIR}/images.txt"
+  echo "${overrides}" > "${COMPONENT_STATE_DIR}/overrides.json.tmp"
+  mv "${COMPONENT_STATE_DIR}/overrides.json.tmp" "${COMPONENT_STATE_DIR}/overrides.json"
+
   # All at once: one after another they took longer than the lab and OCP deploy.
   local pids=() failed=0
   for i in "${!images[@]}"; do
     # shellcheck disable=SC2086  # flags are separate words
-    build_image "${vars[$i]}" "${images[$i]}" ${flags[$i]} -t "${images[$i]}" -f "${containerfiles[$i]}" "${contexts[$i]}" \
+    build_image "$i" "${vars[$i]}" "${images[$i]}" ${flags[$i]} -t "${images[$i]}" -f "${containerfiles[$i]}" "${contexts[$i]}" \
       > "${COMPONENT_STATE_DIR}/component-${i}.log" 2>&1 &
     pids+=("$!")
   done
@@ -231,120 +245,157 @@ build() {
     echo "::endgroup::"
   done
   [[ "${failed}" -eq 0 ]] || exit 1
-
-  # Written only after the last build, so a reader never sees a partial result.
-  printf '%s\n' "${images[@]}" > "${COMPONENT_STATE_DIR}/images.txt.tmp"
-  mv "${COMPONENT_STATE_DIR}/images.txt.tmp" "${COMPONENT_STATE_DIR}/images.txt"
-  echo "${overrides}" > "${COMPONENT_STATE_DIR}/overrides.json.tmp"
-  mv "${COMPONENT_STATE_DIR}/overrides.json.tmp" "${COMPONENT_STATE_DIR}/overrides.json"
 }
 
-# Launches "build" in its own session so it outlives the workflow step that
-# started it. The exit code is recorded last, by rename, so "status" is either
-# absent or complete.
-start() {
+# detach <mode> <name>: runs a mode in its own session, so it outlives the
+# workflow step that started it. The exit code is recorded last, by rename, so
+# "<name>.status" is either absent or complete.
+detach() {
+  local mode=$1 name=$2
   mkdir -p "${COMPONENT_STATE_DIR}"
-  rm -f "${COMPONENT_STATE_DIR}/status" "${COMPONENT_STATE_DIR}/build.pid"
+  rm -f "${COMPONENT_STATE_DIR:?}/${name:?}.status" "${COMPONENT_STATE_DIR:?}/${name:?}.pid"
   # shellcheck disable=SC2016  # expanded by the detached shell, not here
   setsid bash -c '
-    echo "$$" > "$2/build.pid"
+    echo "$$" > "$2.pid"
     rc=0
-    "$1" build > "$2/build.log" 2>&1 || rc=$?
-    echo "${rc}" > "$2/status.tmp"
-    mv "$2/status.tmp" "$2/status"
-  ' build-components "$(realpath "$0")" "${COMPONENT_STATE_DIR}" < /dev/null > /dev/null 2>&1 &
+    "$1" "$3" > "$2.log" 2>&1 || rc=$?
+    echo "${rc}" > "$2.status.tmp"
+    mv "$2.status.tmp" "$2.status"
+  ' build-components "$(realpath "$0")" "${COMPONENT_STATE_DIR}/${name}" "${mode}" < /dev/null > /dev/null 2>&1 &
   for _ in $(seq 1 50); do
-    [[ -s "${COMPONENT_STATE_DIR}/build.pid" ]] && break
+    [[ -s "${COMPONENT_STATE_DIR}/${name}.pid" ]] && break
     sleep 0.1
   done
-  [[ -s "${COMPONENT_STATE_DIR}/build.pid" ]] || {
-    echo "::error::The component image build did not start"
+  [[ -s "${COMPONENT_STATE_DIR}/${name}.pid" ]] || {
+    echo "::error::The component image ${name} did not start"
     exit 1
   }
-  echo "Component image build started (pid $(cat "${COMPONENT_STATE_DIR}/build.pid")); log: ${COMPONENT_STATE_DIR}/build.log"
+  echo "Component image ${name} started (pid $(cat "${COMPONENT_STATE_DIR}/${name}.pid")); log: ${COMPONENT_STATE_DIR}/${name}.log"
 }
 
-print_build_log() {
-  if [[ -f "${COMPONENT_STATE_DIR}/build.log" ]]; then
-    cat "${COMPONENT_STATE_DIR}/build.log"
-    # Images that were still building.
-    cat "${COMPONENT_STATE_DIR}"/component-*.log 2> /dev/null || true
-    : > "${COMPONENT_STATE_DIR}/log.printed"
-  fi
+print_logs() {
+  [[ -f "${COMPONENT_STATE_DIR}/build.log" ]] || return 0
+  cat "${COMPONENT_STATE_DIR}/build.log"
+  # Images that were still building.
+  cat "${COMPONENT_STATE_DIR}"/component-*.log 2> /dev/null || true
+  echo "::endgroup::"
+  cat "${COMPONENT_STATE_DIR}/load.log" 2> /dev/null || true
+  : > "${COMPONENT_STATE_DIR}/log.printed"
 }
 
-builder_alive() {
+# alive <name>: whether the detached process still runs.
+alive() {
   local pid
-  pid=$(cat "${COMPONENT_STATE_DIR}/build.pid" 2> /dev/null) || return 1
+  pid=$(cat "${COMPONENT_STATE_DIR}/$1.pid" 2> /dev/null) || return 1
   [[ -n "${pid}" ]] && kill -0 "${pid}" 2> /dev/null
+}
+
+# Fails when the build failed, is gone without a result, or ran out of time.
+check_build() {
+  local deadline=$1 wait_seconds=$2 status_file="${COMPONENT_STATE_DIR}/build.status" status
+  # It writes its status just before it exits, so look for that second.
+  if ! alive build && [[ ! -f "${status_file}" ]]; then
+    echo "::error::The component image build is not running and recorded no result"
+    return 1
+  fi
+  if [[ -f "${status_file}" ]]; then
+    status=$(cat "${status_file}")
+    [[ "${status}" == "0" ]] && return 0
+    echo "::error::The component image build failed with exit code ${status}"
+    return 1
+  fi
+  if ((SECONDS >= deadline)); then
+    echo "::error::The component image build did not finish within ${wait_seconds} seconds"
+    return 1
+  fi
 }
 
 load() {
   : "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
   local wait_seconds="${COMPONENT_WAIT_SECONDS:-1800}"
-  local poll_seconds="${COMPONENT_POLL_SECONDS:-10}"
-  local status_file="${COMPONENT_STATE_DIR}/status"
   local deadline=$((SECONDS + wait_seconds))
-
-  [[ -f "${status_file}" ]] || echo "Waiting up to ${wait_seconds} seconds for the component image build..."
-  until [[ -f "${status_file}" ]]; do
-    if ! builder_alive; then
-      # The builder writes its status just before it exits: look once more.
-      [[ -f "${status_file}" ]] && break
-      print_build_log
-      echo "::error::The component image build is not running and recorded no result"
-      exit 1
-    fi
-    if ((SECONDS >= deadline)); then
-      print_build_log
-      echo "::error::The component image build did not finish within ${wait_seconds} seconds"
-      exit 1
-    fi
-    sleep "${poll_seconds}"
+  while true; do
+    check_build "${deadline}" "${wait_seconds}" || { print_logs; exit 1; }
+    [[ -f "${COMPONENT_STATE_DIR}/overrides.json" ]] && break
+    sleep "${COMPONENT_POLL_SECONDS:-5}"
   done
-
-  print_build_log
-  local status
-  status=$(cat "${status_file}")
-  if [[ "${status}" != "0" ]]; then
-    echo "::error::The component image build failed with exit code ${status}"
-    exit 1
-  fi
-
-  local node tag
-  node=$(oc get nodes -o jsonpath='{.items[0].metadata.name}')
-  while IFS= read -r tag; do
-    echo "Loading ${tag} onto the cluster node..."
-    python3 -I "${LOAD_IMAGE_SCRIPT}" "${tag}" "${node}"
-  done < "${COMPONENT_STATE_DIR}/images.txt"
-
+  detach push load
   echo "overrides=$(jq -c . "${COMPONENT_STATE_DIR}/overrides.json")" >> "${GITHUB_OUTPUT}"
 }
 
-# For a job that failed or was cancelled: stops a build that is still running
-# and prints its log unless "load" already did, so the output of a build that
-# never reached "load" is not lost with the box. Never fails the step.
+push() {
+  local wait_seconds="${COMPONENT_WAIT_SECONDS:-1800}"
+  local deadline=$((SECONDS + wait_seconds))
+  local node images waiting i began
+  node=$(oc get nodes -o jsonpath='{.items[0].metadata.name}')
+  mapfile -t images < "${COMPONENT_STATE_DIR}/images.txt"
+  while ((${#images[@]})); do
+    waiting=true
+    for i in "${!images[@]}"; do
+      [[ -f "${COMPONENT_STATE_DIR}/component-${i}.built" ]] || continue
+      began=${SECONDS}
+      # Unbuffered, so "abort" does not lose its output. The infrastructure install
+      # can disturb the API meanwhile (EVPN): six attempts last about five minutes.
+      python3 -I -u "${LOAD_IMAGE_SCRIPT}" "${images[$i]}" "${node}" --max-attempts 6
+      echo "Loaded ${images[$i]} in $((SECONDS - began))s, at $(date -u +%H:%M:%S)"
+      unset "images[$i]"
+      waiting=false
+    done
+    if ((${#images[@]})) && [[ "${waiting}" == true ]]; then
+      check_build "${deadline}" "${wait_seconds}" || exit 1
+      sleep "${COMPONENT_POLL_SECONDS:-5}"
+    fi
+  done
+}
+
+wait_for_load() {
+  local status_file="${COMPONENT_STATE_DIR}/load.status" began=${SECONDS}
+  if [[ ! -f "${COMPONENT_STATE_DIR}/load.pid" ]]; then
+    echo "No component images are being loaded."
+    return 0
+  fi
+  # "push" has the deadlines: one for the build, one for each load.
+  until [[ -f "${status_file}" ]]; do
+    if ! alive load && [[ ! -f "${status_file}" ]]; then
+      print_logs
+      echo "::error::The component image load is not running and recorded no result"
+      exit 1
+    fi
+    sleep "${COMPONENT_POLL_SECONDS:-5}"
+  done
+  print_logs
+  [[ "$(cat "${status_file}")" == "0" ]] || {
+    echo "::error::The component images were not loaded onto the node"
+    exit 1
+  }
+  echo "The component images are on the node; waited $((SECONDS - began))s for them."
+}
+
+# For a failed or cancelled job: stops a build and a load that still run and
+# prints their logs unless "wait" already did, so they are not lost with the
+# box. Never fails the step.
 abort() {
-  local pid
-  if builder_alive; then
-    pid=$(cat "${COMPONENT_STATE_DIR}/build.pid")
-    echo "Stopping the component image build (process group ${pid})..."
-    # "start" made the builder a session leader, so its PID names its group.
-    kill -TERM -- "-${pid}" 2> /dev/null || true
-  fi
-  if [[ ! -e "${COMPONENT_STATE_DIR}/log.printed" ]]; then
-    print_build_log
-    echo "::endgroup::"
-  fi
+  local name pid
+  for name in load build; do
+    if alive "${name}"; then
+      pid=$(cat "${COMPONENT_STATE_DIR}/${name}.pid")
+      echo "Stopping the component image ${name} (process group ${pid})..."
+      # "detach" made it a session leader, so its PID names its group.
+      kill -TERM -- "-${pid}" 2> /dev/null || true
+    fi
+  done
+  [[ -e "${COMPONENT_STATE_DIR}/log.printed" ]] || print_logs
 }
 
 case "${MODE}" in
   build) build ;;
-  start) start ;;
+  start) detach build build ;;
   load) load ;;
+  push) push ;;
+  wait) wait_for_load ;;
   abort) abort ;;
   *)
-    echo "usage: $0 start|build|load|abort" >&2
+    echo "usage: $0 start|build|load|push|wait|abort" >&2
     exit 2
     ;;
 esac

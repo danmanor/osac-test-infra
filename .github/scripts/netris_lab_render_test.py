@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
+from jinja2 import Template
 
 NETRIS = Path(__file__).resolve().parents[2] / "infra/netris"
 ROLES = NETRIS / "netris-lab/roles"
@@ -203,6 +204,11 @@ class RenderTest(unittest.TestCase):
 
     def test_an_update_does_not_leave_a_host_on_that_was_off(self) -> None:
         tasks = yaml.safe_load((ROLES / "cloudsim/tasks/main.yml").read_text(encoding="utf-8"))
+        # A failed update can have started some too.
+        update = next(task for task in tasks if "always" in task)
+        self.assertEqual([task["name"] for task in update["block"]], ["Deploy cloudsim VMs"])
+        at = tasks.index(update)
+        tasks[at : at + 1] = update["block"] + update["always"]
         names = [task["name"] for task in tasks]
         before, after = "Find the bare metal hosts that are off", "Turn off the hosts that the update started"
         self.assertEqual(
@@ -252,6 +258,37 @@ exit 0
     def test_blank_values_keep_the_default(self) -> None:
         defaults = json.loads((NETRIS / "netris-lab/topology-defaults.json").read_text(encoding="utf-8"))
         self.assertEqual(render(**dict.fromkeys(defaults, " ")), render())
+
+    def test_the_snapshot_disks_are_reassembled_in_order(self) -> None:
+        source = NETRIS / "roles/cache-snapshot/templates/reassemble-disks.sh.j2"
+        for broken in (False, True):
+            with tempfile.TemporaryDirectory() as tmp:
+                oci, flavor = Path(tmp) / "oci-tmp", Path(tmp) / "flavor"
+                blobs = oci / "oci/blobs/sha256"
+                blobs.mkdir(parents=True)
+                flavor.mkdir()
+                # Two disks; the second layer of disk-0 continues the first.
+                for digest, text in {"a": "first ", "b": "second", "c": "lvm"}.items():
+                    chunks = Path(tmp) / digest / "chunks"
+                    chunks.mkdir(parents=True)
+                    subprocess.run(["zstd", "-q", "-o", chunks / "0.zst"], input=text.encode(), check=True)
+                    subprocess.run(["tar", "cf", blobs / digest, "-C", chunks.parent, "chunks"], check=True)
+                if broken:
+                    (blobs / "c").write_text("not a tar", encoding="utf-8")
+                script = Template(source.read_text(encoding="utf-8"), trim_blocks=True).render(
+                    _oci_tmp={"path": str(oci)},
+                    snapshot_flavor_dir=str(flavor),
+                    _disk_layer_map=[{"index": 0, "layers": ["a", "b"]}, {"index": 1, "layers": ["c"]}],
+                )
+                run = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+                self.assertEqual(run.returncode != 0, broken, run.stderr)
+                self.assertFalse(oci.exists(), "the OCI directory stays")
+                if broken:  # disk-0 marks the flavor as cached
+                    self.assertFalse((flavor / "disk-0.qcow2").exists())
+                else:
+                    self.assertEqual((flavor / "disk-0.qcow2").read_text(), "first second")
+                    self.assertEqual((flavor / "disk-1.qcow2").read_text(), "lvm")
+                    self.assertLess(script.index("disk-1.qcow2.part\" \""), script.index("disk-0.qcow2.part\" \""))
 
 
 if __name__ == "__main__":

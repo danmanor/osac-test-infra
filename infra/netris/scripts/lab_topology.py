@@ -48,6 +48,7 @@ SUITE_SERVERS: dict[str, tuple[int, str]] = {
     "vmaas": (1, "its VMs run on the OCP node"),
     "stretched": (2, "one bare metal host"),
     "bmaas-sanity": (4, "three tests can run at once, each on its own bare metal host"),
+    "bmaas-sanity-regression": (4, "the sanity tests hold three bare metal hosts at once"),
     "bmaas": (4, "its networking tests hold three bare metal hosts at once"),
     "caas": (2, "one cluster worker"),
     "maas": (3, "two cluster workers"),

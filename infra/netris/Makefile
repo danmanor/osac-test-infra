@@ -458,6 +458,12 @@ prep-osac:
 ingress-forward:
 	ansible-playbook playbooks/ingress-forward.yml $(OCP_ANSIBLE_EXTRA)
 
+# Of a CI job (scripts/ec2-runner/build-components.sh); empty elsewhere.
+COMPONENT_STATE_DIR ?= $(if $(RUNNER_TEMP),$(RUNNER_TEMP)/component-build)
+COMPONENT_IMAGES = COMPONENT_STATE_DIR='$(COMPONENT_STATE_DIR)' $(abspath ../../scripts/ec2-runner/build-components.sh)
+
+# Only the application chart uses the component images: CI still builds and
+# loads them while the infrastructure charts install.
 run-osac-setup:
 	@if [ -n "$(VMAAS_EVPN_VALUES_EXTRA)" ] && [ ! -s "$(EVPN_VALUES_FILE)" ]; then \
 		echo "Missing $(EVPN_VALUES_FILE); run make deploy-ocp DEPLOY_SUITE=$(DEPLOY_SUITE) first." >&2; \
@@ -468,7 +474,9 @@ run-osac-setup:
 		PLATFORM=openshift \
 		PROFILE=$(OSAC_PROFILE) \
 		NS=$(OSAC_NAMESPACE) \
-		INFRA_VALUES_EXTRA="$(VMAAS_EVPN_VALUES_EXTRA)"
+		INFRA_VALUES_EXTRA="$(VMAAS_EVPN_VALUES_EXTRA)" \
+	$(if $(COMPONENT_STATE_DIR),|| { $(COMPONENT_IMAGES) abort; exit 1; })
+	$(if $(COMPONENT_STATE_DIR),$(COMPONENT_IMAGES) wait)
 	@echo "=== Installing OSAC application via Helm (make install-osac) ==="
 	cd /opt/osac/osac-installer && KUBECONFIG=$(KUBECONFIG_ABS) make install-osac \
 		PLATFORM=openshift \
