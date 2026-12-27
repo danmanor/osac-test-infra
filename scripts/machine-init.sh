@@ -357,6 +357,10 @@ frontend ingress-https-frontend
 
 frontend ingress-http-frontend
     bind *:80
+    # HTTP mode waits for the Host header that cluster-tool's use_backend rules
+    # match. In TCP mode the rules can run before the request arrives, and the
+    # connection goes to the default backend, which closes it without a response.
+    mode http
     default_backend ingress-http-default
 
 backend api-default
@@ -366,6 +370,7 @@ backend ingress-https-default
     server placeholder 127.0.0.1:1443 check
 
 backend ingress-http-default
+    mode http
     server placeholder 127.0.0.1:1080 check
 HAPROXY_EOF
     fi
