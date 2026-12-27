@@ -77,5 +77,27 @@ class ProvisioningNetworkTest(unittest.TestCase):
         self.assertLess(late.index("include_tasks: provisioning-network.yml"), late.index("kind: BareMetalHost\n"))
 
 
+class CollectionsTest(unittest.TestCase):
+    """An outage of galaxy.ansible.com must not stop a deploy from infra/netris."""
+
+    NETRIS = DEFAULT.parents[1]
+
+    def test_every_required_collection_is_vendored(self) -> None:
+        required = yaml.safe_load((self.NETRIS / "netris-lab/requirements.yml").read_text())["collections"]
+        for collection in required:
+            name = "netris.controller" if collection.get("type") == "git" else collection["name"]
+            manifest = self.NETRIS / "vendor/ansible_collections" / name.replace(".", "/") / "MANIFEST.json"
+            self.assertTrue(manifest.is_file(), f"{name} is not in infra/netris/vendor")
+
+    def test_only_a_standalone_lab_downloads_collections(self) -> None:
+        downloads = []
+        for roles in ("roles", "netris-lab/roles"):
+            for path in (self.NETRIS / roles).glob("*/tasks/*.yml"):
+                for task in yaml.safe_load(path.read_text()) or []:
+                    if "ansible-galaxy" in str(task):
+                        downloads.append((path.parts[-3], task.get("when")))
+        self.assertEqual(downloads, [("prerequisites", "netris_lab_dir is not defined")])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

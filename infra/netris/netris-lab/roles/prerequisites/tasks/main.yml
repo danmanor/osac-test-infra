@@ -13,8 +13,11 @@
 
 # === Ansible collections ===
 
+# infra/netris sets netris_lab_dir and has the collections in its vendor directory,
+# so its runs do not depend on galaxy.ansible.com.
 - name: Install Ansible collections
   command: ansible-galaxy collection install -r {{ role_path }}/../../requirements.yml -p {{ role_path }}/../../collections --force
+  when: netris_lab_dir is not defined
   changed_when: false
 
 # === Software tools ===

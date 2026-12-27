@@ -11,12 +11,6 @@
     path: "{{ netris_lab_dir }}/collections/ansible_collections"
     state: absent
 
-- name: Install Ansible collections
-  ansible.builtin.command:
-    cmd: ansible-galaxy collection install -r requirements.yml -p collections --force
-    chdir: "{{ netris_lab_dir }}"
-  changed_when: false
-
 # Local BM install (no deploy-jump): same bootstrap as scripts/deploy-jump.sh.
 # ansible-core / ansible must already be present to run this playbook; the rest
 # is filled in here so `make setup` works after a minimal host bootstrap.
