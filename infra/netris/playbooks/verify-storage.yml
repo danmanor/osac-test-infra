@@ -106,14 +106,18 @@
               - >-
                 curl -sk -u admin:{{ lab_vast_admin_password }}
                 https://{{ lab_vast_mgmt_ip }}/api/latest/vms/
-                | python3 -c 'import json,sys; v=json.load(sys.stdin)[0]; print(v.get("degraded_reason") or "READY")'
+                | python3 -c 'import json,sys; v=json.load(sys.stdin)[0]; r=v.get("degraded_reason") or "NA"; print("READY" if r == "NA" else r)'
           register: _lab_vast_verify_db
+          until: _lab_vast_verify_db.stdout | trim == 'READY'
+          retries: 20
+          delay: 15
           changed_when: false
+          failed_when: false
 
         - name: Require the VMS management database to be ready
           ansible.builtin.assert:
             that:
-              - _lab_vast_verify_db.stdout | trim not in ['UPDATING_CLUSTERED_DB', 'NO_NFS_EXPORT']
+              - _lab_vast_verify_db.stdout | trim == 'READY'
             fail_msg: "VMS is not ready: {{ _lab_vast_verify_db.stdout | trim }}"
 
         - name: Require the VAST client observation

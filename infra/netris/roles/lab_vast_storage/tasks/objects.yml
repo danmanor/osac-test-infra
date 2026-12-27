@@ -66,9 +66,15 @@
       fi
 
       # Writes must succeed: a rejected PATCH (for example a policy from another
-      # tenant) used to print its status code and go unnoticed.
+      # tenant) used to print its status code and go unnoticed. A 503 means VMS
+      # became degraded again after the readiness check: retry for 5 minutes.
       write() {
-        code=$(api -o /tmp/lab-vast-api.out -w '%{http_code}' "$@")
+        for _ in $(seq 30); do
+          code=$(api -o /tmp/lab-vast-api.out -w '%{http_code}' "$@")
+          [ "$code" = 503 ] || break
+          echo "VAST API 503, retrying: $(cat /tmp/lab-vast-api.out)" >&2
+          sleep 10
+        done
         case "$code" in 2??) ;; *) echo "VAST API $code: $(cat /tmp/lab-vast-api.out)" >&2; exit 1 ;; esac
       }
 

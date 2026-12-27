@@ -263,6 +263,8 @@
 # The management DB is copied onto the platform's internal NFS export. On this
 # host that copy is CPU-bound and takes tens of minutes; VMS rejects writes
 # until it finishes and replication is streaming. Do not restart services here.
+# VMS rejects writes for any degraded reason, and a booting clone can go through
+# several (NFS_DB_UNUSABLE among them). A healthy VMS reports NA.
 - name: Wait for the VMS management database to be ready
   ansible.builtin.command:
     argv:
@@ -279,7 +281,7 @@
       - >-
         curl -sk -u admin:{{ lab_vast_admin_password }}
         https://{{ lab_vast_mgmt_ip }}/api/latest/vms/
-        | python3 -c 'import json,sys; v=json.load(sys.stdin)[0]; print("READY" if v.get("degraded_reason") not in ("UPDATING_CLUSTERED_DB","NO_NFS_EXPORT") else v.get("degraded_reason") or "READY")'
+        | python3 -c 'import json,sys; v=json.load(sys.stdin)[0]; r=v.get("degraded_reason") or "NA"; print("READY" if r == "NA" else r)'
   register: _lab_vast_db_state
   until: _lab_vast_db_state.stdout | trim == 'READY'
   retries: 240
