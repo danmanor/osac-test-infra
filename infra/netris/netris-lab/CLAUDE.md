@@ -18,7 +18,6 @@ roles/                          # Ansible roles (executed in this order)
 playbooks/                      # Ansible playbooks
 group_vars/all.yml              # All configuration variables
 inventory/lab.yml               # Inventory (localhost, local connection)
-collections/                    # Bundled netris.controller Ansible collection
 netris-cloudsim/                # Pulumi Go program for VM + tunnel provisioning
 ```
 

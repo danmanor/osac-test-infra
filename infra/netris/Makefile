@@ -490,9 +490,8 @@ connectivity:
 	ansible-playbook playbooks/connectivity.yml $(ANSIBLE_EXTRA)
 
 vendor-update:
-	rm -rf vendor/ansible_collections
+	rm -rf vendor/ansible_collections/ansible vendor/ansible_collections/ansible.*.info
 	ansible-galaxy collection install -r requirements.yml -p vendor --force
-	ansible-galaxy collection install ansible.utils -p vendor --force
 
 lint:
 	ansible-lint

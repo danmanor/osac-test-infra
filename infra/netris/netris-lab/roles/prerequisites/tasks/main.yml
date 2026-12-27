@@ -11,12 +11,6 @@
       - python3-pip
     state: present
 
-# === Ansible collections ===
-
-- name: Install Ansible collections
-  command: ansible-galaxy collection install -r {{ role_path }}/../../requirements.yml -p {{ role_path }}/../../collections --force
-  changed_when: false
-
 # === Software tools ===
 
 - name: Check Go is installed
