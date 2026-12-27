@@ -783,6 +783,10 @@ MARKETPLACE_PODS=$(timeout 30s oc get pods -n openshift-marketplace -o jsonpath=
 for pod in ${MARKETPLACE_PODS}; do
     { timeout 60s oc logs "${pod}" -n openshift-marketplace --all-containers --tail=200 > "$MGMT_CLUSTER_DIR/olm/marketplace/pod-${pod}.log" 2>&1 || true; } &
 done
+# Why an operator install waits: catalog-operator resolves subscriptions and unpacks their bundles.
+for operator in catalog-operator olm-operator; do
+    { timeout 60s oc logs "deployment/${operator}" -n openshift-operator-lifecycle-manager --timestamps --limit-bytes=20000000 > "$MGMT_CLUSTER_DIR/olm/${operator}.log" 2>&1 || true; } &
+done
 wait
 
 echo "Collecting storage diagnostics..."
