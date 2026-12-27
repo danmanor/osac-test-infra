@@ -585,7 +585,7 @@ the selected deployment scenario has been prepared.
 | `make connectivity` | Re-run lab connectivity (management routes, BGP, softgates) without full redeploy |
 | `make run-osac-setup` | Run the infrastructure and application Helm installs after prep-osac |
 | `make prep-osac` | Ansible-only OSAC prep (clone, generate `netris-runtime.yaml`, copy secrets) — no Helm install |
-| `make vendor-update` | Refresh vendored Ansible collections |
+| `make vendor-update` | Refresh the vendored Galaxy collections |
 | `make lint` | Run ansible-lint |
 | `make gather-infra` | Gather diagnostic info from the cluster |
 

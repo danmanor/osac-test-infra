@@ -6,11 +6,6 @@
 - name: Pre-flight checks
   ansible.builtin.include_tasks: "{{ role_path }}/../deploy-infra/tasks/preflight.yml"
 
-- name: Remove stale collections left by rsync
-  ansible.builtin.file:
-    path: "{{ netris_lab_dir }}/collections/ansible_collections"
-    state: absent
-
 # Local BM install (no deploy-jump): same bootstrap as scripts/deploy-jump.sh.
 # ansible-core / ansible must already be present to run this playbook; the rest
 # is filled in here so `make setup` works after a minimal host bootstrap.

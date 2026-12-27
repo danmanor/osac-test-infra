@@ -55,7 +55,7 @@ make setup-bmc              # BMC network + sushy-tools only (subset of setup-bm
 make destroy-setup          # Revert setup-infra (caches, bridges, tools)
 make force-destroy-maas     # Force-clean the MaaS order, worker BMHs/VMs, and Netris orphans
 make redeploy-fresh         # destroy-full + full BM pipeline (DEPLOY_SUITE)
-make vendor-update          # Refresh vendored Ansible collections
+make vendor-update          # Refresh the vendored Galaxy collections
 make gather-infra           # Gather diagnostic info from the cluster
 # Override variables: make <target> EXTRA_VARS="key=value"
 # Image overrides: make deploy-osac EXTRA_VARS="fulfillment_service_image=quay.io/..."
@@ -80,7 +80,9 @@ only the shared-subnet tests with `TEST_SUITE=stretched`.
 
 - Inventory: `inventory/local.yml`
 - Roles path: `roles:netris-lab/roles` (both local and submodule roles)
-- Collections: `vendor:netris-lab/collections`
+- Collections: `vendor` only. Never download them in a job or playbook;
+  `make vendor-update` refreshes the Galaxy ones, and the result is committed.
+  `netris.controller` is maintained directly in `vendor`
 - Netris API calls use `netris.controller.*` collection modules
 
 ## Configuration

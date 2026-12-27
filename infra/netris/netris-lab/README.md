@@ -178,8 +178,6 @@ netris-lab/
 │   ├── connectivity/                   # management routes, socat port forwarding, ISP FRR, softgate agents
 │   ├── verify/                         # Health checks via Netris API
 │   └── lab_destroy/                    # Teardown: VMs, topology, K3s, bridges, cleanup
-├── collections/
-│   └── ansible_collections/            # netris.controller, ansible.posix, ansible.utils
 ├── netris-cloudsim/                    # Pulumi Go project for VM provisioning
 └── docs/
     ├── architecture.md                 # full Spectrum-X simulation deep-dive
