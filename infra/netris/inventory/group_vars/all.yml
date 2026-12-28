@@ -120,6 +120,10 @@ metering_echo_adapter_image: ""
 # where AAP syncs its playbooks from at runtime.
 aap_project_git_uri: ""
 aap_project_git_branch: ""
+# TEST ONLY: osac-aap without vendored collections, as an archive (wins over git).
+aap_project_archive_uri: "https://github.com/danmanor/osac/archive/2b5b33234580dc73307d4b2988119220584681fe.zip"
+# TEST ONLY: how often the operator reads the status of an AAP job.
+osac_aap_status_poll_interval: "5s"
 
 # OCP snapshot restore. OSAC itself is always a fresh Helm install; the
 # snapshot only provides the single-node OCP cluster.
