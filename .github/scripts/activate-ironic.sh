@@ -55,4 +55,29 @@ for attempt in $(seq 1 "${WEBHOOK_RETRIES}"); do
   echo "    attempt ${attempt}/${WEBHOOK_RETRIES}: no endpoints yet"
   sleep "${WEBHOOK_DELAY}"
 done
+
+# A ready endpoint is not enough: the API server can still reject the new
+# certificate of the webhook. Only an answer of the webhook proves that it works.
+echo "==> Waiting for the API server to reach the BareMetalHost webhook..."
+for attempt in $(seq 1 "${WEBHOOK_RETRIES}"); do
+  if PROBE=$(oc create --dry-run=server -f - 2>&1 <<EOF
+apiVersion: metal3.io/v1alpha1
+kind: BareMetalHost
+metadata:
+  name: webhook-probe
+  namespace: ${WEBHOOK_NS}
+spec:
+  online: false
+EOF
+  ) || [[ "${PROBE}" == *'admission webhook "baremetalhost.metal3.io" denied'* ]]; then
+    echo "  The webhook answers."
+    break
+  fi
+  if [[ "${attempt}" -eq "${WEBHOOK_RETRIES}" ]]; then
+    echo "ERROR: the BareMetalHost webhook does not answer after $((WEBHOOK_RETRIES * WEBHOOK_DELAY))s: ${PROBE}" >&2
+    exit 1
+  fi
+  echo "    attempt ${attempt}/${WEBHOOK_RETRIES}: ${PROBE}"
+  sleep "${WEBHOOK_DELAY}"
+done
 echo "Ironic is active and ready to accept BareMetalHosts."

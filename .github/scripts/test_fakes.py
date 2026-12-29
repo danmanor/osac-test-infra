@@ -18,6 +18,9 @@ environment variables (set through FakeBins.env):
                   existence)
   BMH_LIST_FILE   names returned by the list form of `oc get bmh`
   OC_WAIT_EXIT    exit code for `oc wait`
+  PROBE_FAILURES  how many times `oc create --dry-run=server` cannot reach the
+                  BareMetalHost webhook before it works
+  PROBE_DENIED    when "true", the webhook then denies the request
 
 Run indirectly: imported by the test_*.py suites.
 """
@@ -43,6 +46,19 @@ FAKE_OC = textwrap.dedent(
     fi
     if [[ "${cmd}" == "wait" ]]; then
       exit "${OC_WAIT_EXIT:-0}"
+    fi
+    if [[ "${cmd}" == "create" && "${2}" == "--dry-run=server" ]]; then
+      cat > /dev/null
+      echo "probe" >> "${CALLS_FILE}"
+      if [[ "$(grep -c '^probe$' "${CALLS_FILE}")" -le "${PROBE_FAILURES:-0}" ]]; then
+        echo 'failed calling webhook "baremetalhost.metal3.io": x509: certificate signed by unknown authority' >&2
+        exit 1
+      fi
+      if [[ "${PROBE_DENIED:-}" == "true" ]]; then
+        echo 'admission webhook "baremetalhost.metal3.io" denied the request' >&2
+        exit 1
+      fi
+      exit 0
     fi
     if [[ "${cmd}" == "get" ]]; then
       if [[ "${2}" == "endpoints" ]]; then

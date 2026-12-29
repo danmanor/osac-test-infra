@@ -64,6 +64,22 @@ class ActivateIronicTests(unittest.TestCase):
         # Exactly the Provisioning CR is applied.
         self.assertEqual(len(list(self.capture_dir.glob("apply-*.yaml"))), 1)
 
+    def test_waits_until_the_webhook_answers(self) -> None:
+        """An endpoint whose certificate the API server rejects is not ready; a denial is an answer."""
+        sleep = self.temp / "no-sleep" / "sleep"
+        sleep.parent.mkdir()
+        sleep.write_text("#!/bin/sh\n")
+        sleep.chmod(0o755)
+        path = f"{sleep.parent}:{self.env['PATH']}"
+
+        result = self._run(PATH=path, PROBE_FAILURES="2", PROBE_DENIED="true")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.count("certificate signed by unknown authority"), 2)
+
+        result = self._run(PATH=path, PROBE_FAILURES="999")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("webhook does not answer", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
