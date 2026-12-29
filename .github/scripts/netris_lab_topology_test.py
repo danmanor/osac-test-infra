@@ -27,6 +27,10 @@ NOT_ON_THE_FORM = {
     "e2e-vmaas-netris-full-install-caller.yml": ("lab-host-vcpu",),
     "e2e-bmaas-netris-full-install-caller.yml": ("lab-switch-vcpu", "lab-softgate-vcpu"),
 }
+# Counts that a caller sets itself when the form leaves them empty.
+CALLER_DEFAULTS = {
+    "e2e-bmaas-sanity-netris-full-install-caller.yml": {"lab-servers": "6"},
+}
 
 
 def errors(deploy_suite: str = "", test_suite: str = "", **counts: object) -> list[str]:
@@ -146,7 +150,8 @@ class WorkflowTest(unittest.TestCase):
                 if name in NOT_ON_THE_FORM.get(path.name, ()):  # a caller can still write it in `with`
                     continue
                 self.assertIn(name, offered, path.name)
-                self.assertEqual(passed[0][name], f"${{{{ inputs.{name} || '' }}}}", path.name)
+                default = CALLER_DEFAULTS.get(path.name, {}).get(name, "")
+                self.assertEqual(passed[0][name], f"${{{{ inputs.{name} || '{default}' }}}}", path.name)
         self.assertEqual(forwarding, 4)
 
     def test_a_branch_without_the_rules_is_not_refused(self) -> None:

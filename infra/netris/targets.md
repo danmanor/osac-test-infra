@@ -550,6 +550,7 @@ catalog and `all.yml` list different keys.
 | `bmaas_vm_disk_gb` | `50` | `prepare-caas-bmaas`, `setup-bmaas` |
 | `bmaas_bmh_namespace` | `host-inventory` | `destroy-bmaas`, `force-destroy-caas`, `gather-bmaas`, `gather-caas`, `gather-mgmt-cluster`, `prep-osac`, `prepare-caas-bmaas`, `setup-bmaas`, `setup-caas` |
 | `bmaas_bmit_name` | `default` | `deploy-bmaas`, `prepare-caas-bmaas`, `setup-bmaas` |
+| `bmaas_exhaustion_host_type` | `exhaustion` | `setup-bmaas` |
 | `bmaas_create_catalog_items` | `true` | `deploy-bmaas` (its precondition, before it includes `setup-bmaas` `tasks/osac-objects.yml`) |
 | `bmaas_vm_interfaces` | list, see `all.yml` | `setup-bmaas` |
 | `bmaas_bmi_template` | `osac.templates.bm_host_provisioning` | `setup-bmaas` |
@@ -606,6 +607,8 @@ The setup roles export lab facts and do not call osac. osac's E2E session fixtur
 | `OSAC_EXTERNAL_IP_POOL_CIDR` | `osac_external_ip_pool_cidr` (`198.51.100.128/25`) | `lab-external-ip-pool` | same pool |
 | `OSAC_BMI_INSTANCE_TYPE` | `bmaas_bmit_name` (`default`) | `setup-bmaas` | BMI type name (the root `shared_bmi_instance_type` fixture creates it in every suite, with the keys below) |
 | `OSAC_BMI_INSTANCE_TYPE_HOST_LABEL` | `osac.openshift.io/host-type=<bmaas_bmit_name>` | `setup-bmaas` | BMI type host label selector |
+| `OSAC_BMI_EXHAUSTION_HOST_LABEL` | `osac.openshift.io/host-type=<bmaas_exhaustion_host_type>`; only for `LAB_TEST_SUITE=bmaas-sanity-regression`, with at least 3 hosts and an osac checkout that supports it | `setup-bmaas` | Label of the one host that only the inventory exhaustion test uses |
+| `OSAC_BMI_TEST_WORKERS` | hosts without that label; set together with it | `setup-bmaas` | Parallel workers of `test-bmaas-sanity-regression` |
 | `OSAC_BMI_INSTANCE_TYPE_CORES` | `bmaas_vm_vcpu` (`4`) | `setup-bmaas` | BMI type CPU cores |
 | `OSAC_BMI_INSTANCE_TYPE_MEMORY_GB` | `bmaas_vm_memory_mb` in GiB (`8`) | `setup-bmaas` | BMI type memory |
 | `OSAC_BMI_NETWORK_INTERFACE` | `bmaas_provisioning_fabric_iface` (`eth9`) | `setup-bmaas` | BMI type network port |

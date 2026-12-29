@@ -229,6 +229,8 @@ bmaas_vm_disk_gb: 50
 bmaas_bmh_namespace: "host-inventory"
 # Stable BMH profile label; the default BMIT selects hosts with this value.
 bmaas_bmit_name: "default"
+# Profile label of the host that only the inventory exhaustion test uses (bmaas-sanity-regression).
+bmaas_exhaustion_host_type: "exhaustion"
 # Standalone BMaaS setup keeps creating its own BMI template catalog by default.
 bmaas_create_catalog_items: true
 # Physical network interfaces of each simulated BM host. Tenants select a

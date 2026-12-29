@@ -423,6 +423,24 @@
   register: _ramdisk_network
   changed_when: "'created' in _ramdisk_network.stdout or 'configured' in _ramdisk_network.stdout"
 
+# One host only for the test that uses up the inventory, so that the other tests of
+# the suite can run beside it. An osac checkout that does not know the label would
+# count this host and never get it.
+- name: Check whether the osac checkout can give the exhaustion test its own host
+  ansible.builtin.command:
+    cmd: grep -q OSAC_BMI_EXHAUSTION_HOST_LABEL {{ osac_dir }}/tests/e2e/bmaas/conftest.py
+  register: _bmaas_exhaustion_support
+  changed_when: false
+  failed_when: false
+
+- name: Choose the host of the exhaustion test
+  ansible.builtin.set_fact:
+    _bmaas_exhaustion_host: >-
+      {{ bmaas_vms | last
+         if lookup('env', 'LAB_TEST_SUITE') == 'bmaas-sanity-regression'
+            and _bmaas_exhaustion_support.rc == 0 and bmaas_vms | length >= 3
+         else '' }}
+
 - name: Create BareMetalHost resources
   ansible.builtin.shell:
     cmd: |
@@ -433,7 +451,7 @@
         name: {{ item }}
         namespace: {{ bmaas_bmh_namespace }}
         labels:
-          osac.openshift.io/host-type: "{{ bmaas_bmit_name }}"
+          osac.openshift.io/host-type: "{{ bmaas_exhaustion_host_type if item == _bmaas_exhaustion_host else bmaas_bmit_name }}"
         annotations:
           # Map each tenant data interface (eth9, eth10, role: fabric) to its
           # Netris fabric NIC MAC so the operator's IP-discovery job matches the
@@ -555,6 +573,21 @@
     line: "OSAC_BMI_INSTANCE_TYPE_MEMORY_GB={{ bmaas_vm_memory_mb | int // 1024 }}"
     create: true
     mode: "0600"
+
+- name: Publish the host of the exhaustion test for E2E tests
+  ansible.builtin.lineinfile:
+    path: "{{ inventory_dir }}/../.env.infra"
+    regexp: '^{{ item.key }}='
+    line: "{{ item.key }}={{ item.value }}"
+    create: true
+    mode: "0600"
+    state: "{{ 'present' if _bmaas_exhaustion_host | length > 0 else 'absent' }}"
+  loop:
+    - {key: OSAC_BMI_EXHAUSTION_HOST_LABEL, value: "osac.openshift.io/host-type={{ bmaas_exhaustion_host_type }}"}
+    # A test without a free host fails at once: no more workers than hosts for the other tests.
+    - {key: OSAC_BMI_TEST_WORKERS, value: "{{ bmaas_vms | length - 1 }}"}
+  loop_control:
+    label: "{{ item.key }}"
 
 - name: Report BMaaS setup complete
   ansible.builtin.debug:

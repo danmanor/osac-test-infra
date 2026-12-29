@@ -60,7 +60,7 @@ on:
         required: false
         default: ""
       lab-servers:
-        description: "Servers, the OCP node included (1-16)"
+        description: "Servers, the OCP node included (1-16); empty means 6"
         required: false
         default: ""
       lab-oob:
@@ -142,7 +142,8 @@ jobs:
       lab-leaves: ${{ inputs.lab-leaves || '' }}
       lab-general-softgates: ${{ inputs.lab-general-softgates || '' }}
       lab-snat-softgates: ${{ inputs.lab-snat-softgates || '' }}
-      lab-servers: ${{ inputs.lab-servers || '' }}
+      # The OCP node, one host for the inventory exhaustion test and four for the other tests.
+      lab-servers: ${{ inputs.lab-servers || '6' }}
       lab-oob: ${{ inputs.lab-oob || '' }}
       lab-switch-memory-gb: ${{ inputs.lab-switch-memory-gb || '' }}
       lab-softgate-memory-gb: ${{ inputs.lab-softgate-memory-gb || '' }}

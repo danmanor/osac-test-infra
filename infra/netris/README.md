@@ -292,7 +292,7 @@ The test-suite targets are:
 | `vmaas` | `test-vmaas` | `tests/e2e/networking/vmaas/test_vmaas_networking.py`, then its billing files |
 | `bmaas` | `test-bmaas` | `tests/e2e/networking/bmaas/` |
 | `bmaas-sanity` | `test-bmaas-sanity` | `tests/e2e/bmaas/sanity/` |
-| `bmaas-sanity-regression` | `test-bmaas-sanity-regression` | `tests/e2e/bmaas/`: the sanity tests, all at once, then the regression tier, serial |
+| `bmaas-sanity-regression` | `test-bmaas-sanity-regression` | `tests/e2e/bmaas/`: both tiers in parallel, on a lab with one host labeled only for the inventory exhaustion test, then the tests that compare the inventory. With an osac checkout that does not support that label: the sanity tests, all at once, then the regression tier, serial |
 | `full` | `test-full` | `tests/e2e/` minus `networking/vmaas`, `networking/bmaas`, and `networking/caas`, serial |
 | `stretched` | `test-stretched` | `tests/e2e/networking/stretched/` |
 

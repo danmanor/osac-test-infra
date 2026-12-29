@@ -24,6 +24,22 @@ def workers(target: str) -> list[int]:
     return [int(count) for count in re.findall(r"uv run pytest .*? -n (\d+) ", recipe)]
 
 
+def sanity_regression_commands(**lab: str) -> list[str]:
+    """The pytest commands that test-bmaas-sanity-regression runs with these lab facts."""
+    with tempfile.TemporaryDirectory() as tmp:
+        uv = Path(tmp) / "uv"
+        uv.write_text(f'#!/bin/sh\necho "$*" >> {tmp}/calls\n', encoding="utf-8")
+        uv.chmod(0o755)
+        subprocess.run(
+            ["make", "test-bmaas-sanity-regression", f"OSAC_MONO_DIR={tmp}", f"REPORTS_DIR={tmp}/r"],
+            cwd=ROOT,
+            env={"PATH": f"{tmp}:{os.environ['PATH']}", **lab},
+            capture_output=True,
+            check=True,
+        )
+        return (Path(tmp) / "calls").read_text(encoding="utf-8").splitlines()
+
+
 class WorkersTest(unittest.TestCase):
     def test_sanity_runs_one_worker_per_test(self) -> None:
         # Three of its four tests hold one of the three hosts, the fourth holds none.
@@ -32,13 +48,25 @@ class WorkersTest(unittest.TestCase):
     def test_osac_does_not_undo_the_sanity_workers(self) -> None:
         # Its pyproject.toml keeps the tests of a file on one worker, and two of the long ones share a file.
         # Its conftest.py runs everything serially when the path is tests/e2e/bmaas/.
-        for target in ("test-bmaas-sanity", "test-bmaas-sanity-regression"):
-            recipe = subprocess.run(["make", "-n", target], cwd=ROOT, capture_output=True, text=True, check=True).stdout
-            self.assertRegex(recipe, r"uv run pytest tests/e2e/bmaas/sanity/ .*-n 4 --dist load ", target)
+        recipe = subprocess.run(
+            ["make", "-n", "test-bmaas-sanity"], cwd=ROOT, capture_output=True, text=True, check=True
+        ).stdout
+        for command in (recipe, sanity_regression_commands()[0]):
+            self.assertRegex(command, r"run pytest tests/e2e/bmaas/sanity/ .*-n 4 --dist load ")
 
     def test_regression_runs_alone_after_the_sanity_tests(self) -> None:
         # One of its tests takes every host, another checks that the inventory did not change.
-        self.assertEqual(workers("test-bmaas-sanity-regression"), [4, 0])
+        regression = sanity_regression_commands()[1]
+        self.assertIn("tests/e2e/bmaas/ -m regression and not sanity -x -n 0 ", regression)
+
+    def test_both_tiers_share_the_hosts_when_the_exhaustion_test_has_its_own(self) -> None:
+        both, alone = sanity_regression_commands(
+            OSAC_BMI_EXHAUSTION_HOST_LABEL="osac.openshift.io/host-type=exhaustion", OSAC_BMI_TEST_WORKERS="4"
+        )
+        self.assertIn(
+            "tests/e2e/bmaas/ -m (sanity or regression) and not runs_alone -x -n 4 --dist load ", both
+        )
+        self.assertIn("tests/e2e/bmaas/ -m runs_alone -x -n 0 ", alone)
 
     def test_the_event_store_outlasts_the_parallel_tests(self) -> None:
         # At its default of 1000 the billing test lost its own events (run 51577373383).

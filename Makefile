@@ -97,11 +97,20 @@ test-bmaas-sanity:
 # lifecycles against real Ironic, so the Netris suite running this target needs a
 # much larger step timeout than the others (test-timeout-minutes). A TEST filter
 # can leave one of the two without tests (pytest exits with 5).
+#
+# With a host of its own for the test that takes every host
+# (OSAC_BMI_EXHAUSTION_HOST_LABEL, from setup-bmaas), only the tests that compare
+# the inventory run alone. Both tiers share the first run then.
 test-bmaas-sanity-regression:
 	mkdir -p $(REPORTS_DIR)
 	@sanity=0; regression=0; cd $(OSAC_MONO_DIR); \
-	uv run pytest tests/e2e/bmaas/sanity/ -x -n 4 --dist load -v --tb=short $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/bmaas-sanity.xml || sanity=$$?; \
-	uv run pytest tests/e2e/bmaas/ -m "regression and not sanity" -x -n 0 -v --tb=short $(if $(TEST),-k "$(TEST)") -o log_file_mode=a --junitxml=$(abspath $(REPORTS_DIR))/bmaas-regression.xml || regression=$$?; \
+	first="tests/e2e/bmaas/sanity/"; first_marks="sanity"; workers=4; second_marks="regression and not sanity"; \
+	if [ -n "$${OSAC_BMI_EXHAUSTION_HOST_LABEL:-}" ]; then \
+		first="tests/e2e/bmaas/"; first_marks="(sanity or regression) and not runs_alone"; \
+		workers="$${OSAC_BMI_TEST_WORKERS:?}"; second_marks="runs_alone"; \
+	fi; \
+	uv run pytest $$first -m "$$first_marks" -x -n $$workers --dist load -v --tb=short $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/bmaas-sanity.xml || sanity=$$?; \
+	uv run pytest tests/e2e/bmaas/ -m "$$second_marks" -x -n 0 -v --tb=short $(if $(TEST),-k "$(TEST)") -o log_file_mode=a --junitxml=$(abspath $(REPORTS_DIR))/bmaas-regression.xml || regression=$$?; \
 	echo "test-bmaas-sanity-regression: sanity exit $$sanity, regression exit $$regression"; \
 	if [ -n "$(TEST)" ] && [ "$$sanity" -eq 5 ]; then exit "$$regression"; fi; \
 	if [ -n "$(TEST)" ] && [ "$$regression" -eq 5 ]; then exit "$$sanity"; fi; \

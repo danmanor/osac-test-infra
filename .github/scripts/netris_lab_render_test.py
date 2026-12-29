@@ -306,6 +306,7 @@ class HostRegistrationTest(unittest.TestCase):
             facts = {
                 "bmaas_vms": hosts,
                 "bmaas_bmit_name": "x",
+                "_bmaas_exhaustion_host": "h02",
                 "_vm_uuids": {"results": [{"stdout": host} for host in hosts]},
                 "_vm_macs": {"results": [{"stdout": "52:54:00:00:00:01"} for _ in hosts]},
                 "_vm_fabric_macs": {"results": [{"stdout_lines": macs[host]} for host in hosts]},
@@ -342,6 +343,12 @@ class HostRegistrationTest(unittest.TestCase):
             self.assertEqual([(nic["ipv4"], nic["ipv6"]) for nic in nics], [({"enabled": False}, {"enabled": False})])
         self.assertEqual(secrets, {})
         self.assertEqual(len(applied), 4)
+        types = {
+            doc["metadata"]["name"]: doc["metadata"]["labels"]["osac.openshift.io/host-type"]
+            for doc in applied
+            if doc["kind"] == "BareMetalHost"
+        }
+        self.assertEqual(types, {"h01": "default", "h02": "exhaustion"})
 
 
 if __name__ == "__main__":
