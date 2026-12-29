@@ -125,6 +125,8 @@
          | combine({'aap': {'configAsCode': {
                'projectGitUri': aap_project_git_uri | default(osac_repo, true),
                'projectGitBranch': aap_project_git_branch | default(osac_ref | default(osac_branch), true)}}}, recursive=true)
+         | combine(({'aap': {'configAsCode': {'projectArchiveUri': _aap_project_archive_uri}}}
+                    if _aap_project_archive_uri is defined else {}), recursive=true)
       }}
   no_log: true
 

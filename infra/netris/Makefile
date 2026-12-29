@@ -477,6 +477,14 @@ run-osac-setup:
 		INFRA_VALUES_EXTRA="$(VMAAS_EVPN_VALUES_EXTRA)" \
 	$(if $(COMPONENT_STATE_DIR),|| { $(COMPONENT_IMAGES) abort; exit 1; })
 	$(if $(COMPONENT_STATE_DIR),$(COMPONENT_IMAGES) wait)
+# Written by prep-osac when AAP gets its project as an archive. It runs the AAP image,
+# so it starts after the component images are on the node.
+	@if [ -s /opt/osac/.aap-project.yaml ]; then \
+		echo "=== Starting the AAP project server ==="; \
+		oc apply --server-side --force-conflicts -f /opt/osac/.aap-project.yaml \
+		&& oc rollout status deployment/aap-project -n osac-aap-project --timeout=5m \
+		|| { oc get pods,events -n osac-aap-project; exit 1; }; \
+	fi
 	@echo "=== Installing OSAC application via Helm (make install-osac) ==="
 	cd /opt/osac/osac-installer && KUBECONFIG=$(KUBECONFIG_ABS) make install-osac \
 		PLATFORM=openshift \

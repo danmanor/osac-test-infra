@@ -1,0 +1,3 @@
+---
+# Base64 of an AAP project archive that still fits into a ConfigMap: 1 MiB, less 3 KiB.
+aap_project_archive_max_base64: 1394004

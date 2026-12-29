@@ -1,0 +1,51 @@
+---
+# AAP copies its whole project into the pod of every job. From git that is the full
+# osac repository, about 16,500 files, and it takes about 8 seconds a job. The jobs
+# need only osac-aap and the CSI driver chart, which the storage jobs of the VMaaS
+# profile install from the project (values/vmaas-ci/source-csi-driver.yaml). The job
+# image already has the vendored collections. So give AAP an archive with just that,
+# served inside the cluster.
+#
+# Only with an AAP image built for this run: without vendor/ in the project the
+# jobs use the vendored collections of the image, so both must be the same commit.
+- name: Pack osac-aap for AAP
+  ansible.builtin.shell:
+    # osac/ is a wrapper: AAP strips a single top directory, and the job templates
+    # name their playbooks osac-aap/<playbook>. AAP cannot unpack symbolic or hard
+    # links, so both are stored as files.
+    cmd: |
+      set -o pipefail
+      tar -C "$OSAC_DIR" --dereference --hard-dereference --transform 's,^,osac/,' \
+        --exclude=osac-aap/vendor --exclude=osac-aap/tests \
+        --exclude=osac-aap/execution-environment -cf - osac-aap osac-csi-driver/charts/csi-driver \
+        | gzip -9n | base64 -w0
+    executable: /bin/bash
+  environment:
+    OSAC_DIR: "{{ osac_dir }}"
+  register: _aap_project_archive
+  changed_when: false
+  no_log: true
+
+# A ConfigMap holds at most 1 MiB. Git is the slower way, not a wrong one.
+- name: Say that the archive is too large for a ConfigMap
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: osac-aap no longer fits into a ConfigMap
+      ({{ (_aap_project_archive.stdout | length * 3 / 4) | int }} bytes packed, the limit is 1048576).
+      AAP clones the osac repository instead, and every job starts about 8 seconds later.
+  when: _aap_project_archive.stdout | length >= aap_project_archive_max_base64
+
+- name: Serve the archive to AAP
+  when: _aap_project_archive.stdout | length < aap_project_archive_max_base64
+  block:
+    # run-osac-setup (infra/netris/Makefile) applies it.
+    - name: Write the manifest of the archive server
+      ansible.builtin.template:
+        src: aap-project.yaml.j2
+        dest: "{{ osac_dir }}/.aap-project.yaml"
+        mode: "0644"
+      no_log: true
+
+    - name: Point AAP at the archive
+      ansible.builtin.set_fact:
+        _aap_project_archive_uri: "http://aap-project.osac-aap-project.svc.cluster.local:8080/osac-aap.tar.gz"

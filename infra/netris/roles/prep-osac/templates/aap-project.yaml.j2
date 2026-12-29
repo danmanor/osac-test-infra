@@ -1,0 +1,75 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: osac-aap-project
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: aap-project
+  namespace: osac-aap-project
+binaryData:
+  osac-aap.tar.gz: {{ _aap_project_archive.stdout }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aap-project
+  namespace: osac-aap-project
+spec:
+  selector:
+    app: aap-project
+  ports:
+    - port: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aap-project
+  namespace: osac-aap-project
+spec:
+  selector:
+    matchLabels:
+      app: aap-project
+  template:
+    metadata:
+      labels:
+        app: aap-project
+      annotations:
+        # A new archive restarts the server.
+        archive-sha1: "{{ _aap_project_archive.stdout | hash('sha1') }}"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          # Already on the node, and it has Python.
+          image: "{{ osac_aap_image }}"
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "-m", "http.server", "8080", "--directory", "/srv/aap-project"]
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            periodSeconds: 2
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: archive
+              mountPath: /srv/aap-project
+              readOnly: true
+      volumes:
+        - name: archive
+          configMap:
+            name: aap-project

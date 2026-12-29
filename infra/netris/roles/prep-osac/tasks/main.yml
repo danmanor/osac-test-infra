@@ -290,6 +290,22 @@
   register: _ocp_cli_image
   changed_when: false
 
+# --- Give AAP only the code its jobs need ---
+
+# The charts of release-0.5 and older reject the setting.
+- name: Read the chart's values schema
+  ansible.builtin.slurp:
+    src: "{{ osac_installer_dir }}/charts/osac/values.schema.json"
+  register: _osac_values_schema
+
+- name: Prepare the small AAP project
+  ansible.builtin.include_tasks: aap-project.yml
+  when:
+    - "'projectArchiveUri' in (_osac_values_schema.content | b64decode)"
+    - osac_aap_image | default('') | length > 0
+    - aap_project_git_uri | default('') | length == 0
+    - aap_project_git_branch | default('') | length == 0
+
 # --- Collect the lab values (written to netris-runtime.yaml below) ---
 #
 # The overlay builder, its validation and the YAML writer live in
