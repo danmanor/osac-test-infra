@@ -469,6 +469,13 @@ run-osac-setup:
 		echo "Missing $(EVPN_VALUES_FILE); run make deploy-ocp DEPLOY_SUITE=$(DEPLOY_SUITE) first." >&2; \
 		exit 1; \
 	fi
+# OLM resolves nothing while any catalog is unready, and then it can stay idle for
+# about ten minutes before it tries again. After the restore the catalogs need up to
+# a few minutes, often longer than the cluster operators.
+	@echo "=== Waiting for the operator catalogs ==="
+	@oc wait --for=jsonpath='{.status.connectionState.lastObservedState}'=READY \
+		catalogsource --all -n openshift-marketplace --timeout=600s \
+	|| { oc get catalogsource,pods -n openshift-marketplace -o wide; exit 1; }
 	@echo "=== Installing OSAC infrastructure via Helm (make install-infra) ==="
 	cd /opt/osac/osac-installer && KUBECONFIG=$(KUBECONFIG_ABS) make install-infra \
 		PLATFORM=openshift \
