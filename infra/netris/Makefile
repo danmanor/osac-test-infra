@@ -463,7 +463,8 @@ COMPONENT_STATE_DIR ?= $(if $(RUNNER_TEMP),$(RUNNER_TEMP)/component-build)
 COMPONENT_IMAGES = COMPONENT_STATE_DIR='$(COMPONENT_STATE_DIR)' $(abspath ../../scripts/ec2-runner/build-components.sh)
 
 # Only the application chart uses the component images: CI still builds and
-# loads them while the infrastructure charts install.
+# loads them while the infrastructure charts install. AAP, the slowest part of the
+# application chart, starts then too, and --take-ownership hands it to the chart.
 run-osac-setup:
 	@if [ -n "$(VMAAS_EVPN_VALUES_EXTRA)" ] && [ ! -s "$(EVPN_VALUES_FILE)" ]; then \
 		echo "Missing $(EVPN_VALUES_FILE); run make deploy-ocp DEPLOY_SUITE=$(DEPLOY_SUITE) first." >&2; \
@@ -477,6 +478,9 @@ run-osac-setup:
 		catalogsource --all -n openshift-marketplace --timeout=600s \
 	|| { oc get catalogsource,pods -n openshift-marketplace -o wide; exit 1; }
 	@echo "=== Installing OSAC infrastructure via Helm (make install-infra) ==="
+	KUBECONFIG=$(KUBECONFIG_ABS) $(abspath scripts/start-aap-early.sh) /opt/osac/osac-installer $(OSAC_NAMESPACE) \
+		-f values/$(OSAC_PROFILE)/instance.yaml $(NETRIS_INSTANCE_VALUES_EXTRA) & early_aap=$$!; \
+	trap 'kill $$early_aap 2>/dev/null; wait $$early_aap || true' EXIT; \
 	cd /opt/osac/osac-installer && KUBECONFIG=$(KUBECONFIG_ABS) make install-infra \
 		PLATFORM=openshift \
 		PROFILE=$(OSAC_PROFILE) \
@@ -489,7 +493,8 @@ run-osac-setup:
 		PLATFORM=openshift \
 		PROFILE=$(OSAC_PROFILE) \
 		NS=$(OSAC_NAMESPACE) \
-		INSTANCE_VALUES_EXTRA="$(NETRIS_INSTANCE_VALUES_EXTRA)"
+		INSTANCE_VALUES_EXTRA="$(NETRIS_INSTANCE_VALUES_EXTRA)" \
+		EXTRA_HELM_ARGS=--take-ownership
 
 # ─── Utilities ─────────────────────────────────────────────────────
 
