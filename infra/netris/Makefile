@@ -69,7 +69,8 @@ VMAAS_EVPN_VALUES_EXTRA = $(if $(filter $(EVPN_DEPLOY_SUITES),$(DEPLOY_SUITE)),-
 NETRIS_PROFILE_VALUES = $(if $(or $(filter-out caas-ci,$(OSAC_PROFILE)),$(shell test -f /opt/osac/osac-installer/values/caas-ci/netris.yaml && echo found)),-f values/$(OSAC_PROFILE)/netris.yaml)
 NETRIS_INSTANCE_VALUES_EXTRA = $(strip $(NETRIS_PROFILE_VALUES) -f values/$(OSAC_PROFILE)/netris-runtime.yaml)
 OSAC_TEST_TENANT_NAME ?= tenant1
-CAAS_BAREMETAL_INSTANCE_TYPE ?= ci-worker
+# The CaaS service tests create their own instance types, for hosts labeled "default".
+CAAS_BAREMETAL_INSTANCE_TYPE ?= $(if $(filter caas-sanity-regression,$(LAB_TEST_SUITE)),default,ci-worker)
 CAAS_DISK_IMAGE_NAME ?= rhcos-4-22-amd64
 CAAS_DISK_IMAGE_SOURCE_REF ?= oci://quay.io/osac-project/rhcos:4.22.0
 CAAS_WORKER_COUNT ?= 1

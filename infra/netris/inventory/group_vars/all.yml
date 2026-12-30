@@ -163,6 +163,12 @@ caas_tenant_dhcp_end: "192.168.101.254"
 caas_guest_ingress_ip_range: ""
 caas_baremetal_instance_type: "ci-worker"
 caas_baremetal_instance_type_profiles:
+  # The host label that the CaaS service tests select (LAB_TEST_SUITE=caas-sanity-regression).
+  - name: "default"
+    title: "Default Worker"
+    description: "4 vCPU / 16 GiB worker"
+    cpu_cores: 4
+    memory_total_gb: 16
   - name: "ci-worker"
     title: "CI Worker"
     description: "4 vCPU / 16 GiB worker"

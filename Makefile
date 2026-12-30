@@ -2,7 +2,7 @@ REPORTS_DIR ?= reports
 
 # DEPLOY_SUITE selects what is deployed; TEST_SUITE selects the OSAC tests and
 # defaults to the same name. See infra/netris/targets.md.
-.PHONY: test lint format test-vmaas test-stretched test-caas test-caas-networking \
+.PHONY: test lint format test-vmaas test-stretched test-caas test-caas-sanity-regression test-caas-networking \
         test-caas_networking test-maas test-maas-networking test-maas_networking \
         test-storage test-vmaas-storage test-bmaas test-metering test-references test-full
 
@@ -71,6 +71,15 @@ test-stretched:
 test-caas:
 	mkdir -p $(REPORTS_DIR)
 	cd $(OSAC_MONO_DIR) && uv run pytest tests/e2e/caas/ -v $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/caas.xml
+
+# The CaaS service tests (tests/e2e/caas/) and the reference tests, with the markers of the
+# scheduled CaaS run of osac. CAAS_TEST_PATHS narrows them to one tier. Serial: osac's
+# conftest.py does not run the CaaS tests in parallel.
+CAAS_TEST_PATHS ?= tests/e2e/caas/ tests/e2e/references/
+CAAS_TEST_MARKS = sanity or regression or requires_caas or reference_common
+test-caas-sanity-regression:
+	mkdir -p $(REPORTS_DIR)
+	cd $(OSAC_MONO_DIR) && uv run pytest $(CAAS_TEST_PATHS) -m "$(CAAS_TEST_MARKS)" -n 0 -v --tb=short --durations=30 $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/caas-sanity-regression.xml
 
 test-storage:
 	mkdir -p $(REPORTS_DIR)

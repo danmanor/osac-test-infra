@@ -51,6 +51,7 @@ SUITE_SERVERS: dict[str, tuple[int, str]] = {
     "bmaas-sanity-regression": (4, "the sanity tests hold three bare metal hosts at once"),
     "bmaas": (4, "its networking tests hold three bare metal hosts at once"),
     "caas": (2, "one cluster worker"),
+    "caas-sanity-regression": (3, "a cluster scales to two workers, another has two node sets"),
     "maas": (3, "two cluster workers"),
     "full": (4, "it runs the CaaS and BMaaS suites, on up to three hosts"),
 }
