@@ -2,7 +2,7 @@ REPORTS_DIR ?= reports
 
 # DEPLOY_SUITE selects what is deployed; TEST_SUITE selects the OSAC tests and
 # defaults to the same name. See infra/netris/targets.md.
-.PHONY: test lint format test-vmaas test-stretched test-caas test-caas-networking \
+.PHONY: test lint format test-vmaas test-vmaas-sanity-regression test-stretched test-caas test-caas-networking \
         test-caas_networking test-maas test-maas-networking test-maas_networking \
         test-storage test-vmaas-storage test-bmaas test-metering test-references test-full
 
@@ -63,6 +63,19 @@ test-vmaas:
 	echo "test-vmaas: main module exit $$main, billing files exit $$billing"; \
 	if [ "$$main" -ne 0 ]; then exit "$$main"; fi; \
 	exit "$$billing"
+
+# The VMaaS service tests (tests/e2e/vmaas/) and the reference tests, with the markers of
+# the scheduled VMaaS run of osac. VMAAS_TEST_WORKERS and VMAAS_TEST_DIST spread them over
+# the OCP node, where every VM runs: more workers need a bigger node (LAB_OCP_MEMORY_GB,
+# LAB_OCP_VCPU). Without -x: the tests do not depend on each other.
+# The lab has no virtctl, so the tests that reach a VM over SSH stop after their API checks:
+# virtctl cannot reach a VM whose primary network is the tenant network.
+VMAAS_TEST_WORKERS ?= 4
+VMAAS_TEST_DIST ?= loadfile
+VMAAS_TEST_MARKS = sanity or regression or requires_vmaas or reference_common or reference_networking
+test-vmaas-sanity-regression:
+	mkdir -p $(REPORTS_DIR)
+	cd $(OSAC_MONO_DIR) && uv run pytest tests/e2e/vmaas/ tests/e2e/references/ -m "$(VMAAS_TEST_MARKS)" -n $(VMAAS_TEST_WORKERS) --dist $(VMAAS_TEST_DIST) -v --tb=short --durations=60 $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/vmaas-sanity-regression.xml
 
 test-stretched:
 	mkdir -p $(REPORTS_DIR)
