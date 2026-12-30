@@ -1,0 +1,27 @@
+---
+# Daily run of the BMaaS sanity tier alone. The nightly
+# e2e-bmaas-sanity-netris-full-install-caller.yml runs it together with the
+# regression tier. For a pull request, use /test bmaas-sanity-netris.
+name: E2E BMaaS Sanity Netris Full Install
+
+permissions:
+  contents: read
+  pull-requests: read
+
+on:
+  schedule:
+    # Twelve hours from the nightly run, between the VMaaS (14:24) and CaaS
+    # (15:36) Netris runs, so the suites do not ask for a metal box at once.
+    - cron: "12 15 * * *"
+  workflow_dispatch:
+
+jobs:
+  e2e-bmaas-sanity-netris:
+    uses: ./.github/workflows/e2e-bmaas-netris-full-install.yml
+    with:
+      deploy-suite: bmaas
+      test-suite: bmaas-sanity
+      # The same as in e2e-pr-bmaas-sanity-netris.yml.
+      test-timeout-minutes: 120
+      # Periodic failures page the on-call; a run asked for by hand does not.
+      notify-on-failure: ${{ github.event_name == 'schedule' }}
