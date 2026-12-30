@@ -105,6 +105,7 @@ The test targets run pytest from the OSAC mono-repo checkout. Set
 |---|---|---|
 | `test-caas` | `tests/e2e/caas/` | CaaS E2E tests |
 | `test-vmaas` | `tests/e2e/networking/vmaas/` | VMaaS networking tests; one ordered module, then the billing files, never filtered with `TEST` |
+| `test-vmaas-sanity-regression` | `tests/e2e/vmaas/`, `tests/e2e/references/` | VMaaS service tests on the Netris lab, sanity and regression tiers |
 | `test-bmaas` | `tests/e2e/networking/bmaas/` | BMaaS networking tests |
 | `test-bmaas-sanity` | `tests/e2e/bmaas/sanity/` | BMaaS sanity suite: BMI lifecycle, restart, metering |
 | `test-stretched` | `tests/e2e/networking/stretched/` | Stretched networking tests |

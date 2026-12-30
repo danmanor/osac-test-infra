@@ -143,6 +143,7 @@ the root `make e2e` does not wire up.
 | `TEST_SUITE` | Selects | Valid on |
 |---|---|---|
 | `vmaas` | `tests/e2e/networking/vmaas/test_vmaas_networking.py`, then its billing files | `vmaas` |
+| `vmaas-sanity-regression` | `tests/e2e/vmaas/` and `tests/e2e/references/` | `vmaas` |
 | `bmaas` | `tests/e2e/networking/bmaas/` | `bmaas` only: its `PROTOCOL_ICMP` rules are rejected with cudn_evpn |
 | `bmaas-sanity` | `tests/e2e/bmaas/sanity/` | `bmaas` |
 | `stretched` | `tests/e2e/networking/stretched/` | `full` |

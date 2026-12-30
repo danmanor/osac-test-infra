@@ -77,6 +77,14 @@ jobs:
     suite: vmaas-netris
     workflow: e2e-pr-vmaas-netris.yml  # a run of its own, started by the decision
     filters: [netris-infra]  # a change to the Netris backend (it also runs in the merge queue: e2e-queue.yml)
+  # Manual-only: it never blocks a pull request. The nightly run comes from
+  # e2e-vmaas-sanity-regression-netris-caller.yml (05:24 UTC).
+  e2e-vmaas-sanity-regression-netris:
+    kind: e2e
+    check: "E2E / VMaaS Sanity and Regression Netris Full Install"
+    suite: vmaas-sanity-regression-netris
+    workflow: e2e-pr-vmaas-sanity-regression-netris.yml  # a run of its own, started by the decision
+    manual_only: true
   e2e-vmaas-netris-vast:
     kind: e2e
     check: "E2E / VMaaS Netris VAST Full Install"

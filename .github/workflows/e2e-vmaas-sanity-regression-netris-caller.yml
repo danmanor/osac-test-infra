@@ -1,0 +1,24 @@
+---
+# Nightly run of the VMaaS service tests (sanity and regression tiers) on the
+# Netris lab. For a pull request, use /test vmaas-sanity-regression-netris.
+name: E2E VMaaS Sanity and Regression Netris Full Install
+
+permissions:
+  contents: read
+  pull-requests: read
+
+on:
+  schedule:
+    # Between the VMaaS (04:48) and CaaS (06:00) Netris runs, so the suites do
+    # not ask for a metal box at once.
+    - cron: "24 5 * * *"
+  workflow_dispatch:
+
+jobs:
+  e2e-vmaas-sanity-regression-netris:
+    uses: ./.github/workflows/e2e-vmaas-netris-full-install.yml
+    with:
+      deploy-suite: vmaas
+      test-suite: vmaas-sanity-regression
+      # Periodic failures page the on-call; a run asked for by hand does not.
+      notify-on-failure: ${{ github.event_name == 'schedule' }}

@@ -46,6 +46,7 @@ MAX_SOFTGATES = 4  # one ISP port each, on the four lanes of swp51 of ns-leaf-0
 # Servers a suite needs, the OCP node included.
 SUITE_SERVERS: dict[str, tuple[int, str]] = {
     "vmaas": (1, "its VMs run on the OCP node"),
+    "vmaas-sanity-regression": (1, "its VMs run on the OCP node"),
     "stretched": (2, "one bare metal host"),
     "bmaas-sanity": (4, "three tests can run at once, each on its own bare metal host"),
     "bmaas-sanity-regression": (4, "the sanity tests hold three bare metal hosts at once"),

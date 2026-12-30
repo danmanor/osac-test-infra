@@ -290,6 +290,7 @@ The test-suite targets are:
 | `caas` | `test-caas` | `tests/e2e/caas/` |
 | `maas` | `test-maas` | Dedicated OSAC path, when it exists |
 | `vmaas` | `test-vmaas` | `tests/e2e/networking/vmaas/test_vmaas_networking.py`, then its billing files |
+| `vmaas-sanity-regression` | `test-vmaas-sanity-regression` | `tests/e2e/vmaas/` and `tests/e2e/references/`, eight tests at once; the checks over SSH inside a VM are skipped |
 | `bmaas` | `test-bmaas` | `tests/e2e/networking/bmaas/` |
 | `bmaas-sanity` | `test-bmaas-sanity` | `tests/e2e/bmaas/sanity/` |
 | `bmaas-sanity-regression` | `test-bmaas-sanity-regression` | `tests/e2e/bmaas/`: both tiers in parallel, on a lab with one host labeled only for the inventory exhaustion test, then the tests that compare the inventory. With an osac checkout that does not support that label: the sanity tests, all at once, then the regression tier, serial |
@@ -301,6 +302,7 @@ The PR E2E commands use the same split:
 | PR command | Deployment `DEPLOY_SUITE` | `TEST_SUITE` | OSAC profile | Check |
 |---|---|---|---|---|
 | `/test vmaas-netris` | `vmaas` | `vmaas` | `vmaas-ci` | `E2E / VMaaS Netris Full Install` |
+| `/test vmaas-sanity-regression-netris` | `vmaas` | `vmaas-sanity-regression` | `vmaas-ci` | `E2E / VMaaS Sanity and Regression Netris Full Install` |
 | `/test bmaas-netris` | `bmaas` | `bmaas` | `bmaas-ci` | `E2E / BMaaS Netris Full Install` |
 | `/test bmaas-sanity-netris` | `bmaas` | `bmaas-sanity` | `bmaas-ci` | `E2E / BMaaS Sanity Netris Full Install` |
 | `/test caas-netris` | `caas` | `caas_networking` | `caas-ci` | `E2E / CaaS Netris Full Install` |
@@ -308,6 +310,8 @@ The PR E2E commands use the same split:
 
 `vmaas-netris-vast` is manual-only in the policy (checkbox or `/test vmaas-netris-vast`); no pull request runs it
 automatically. It also runs twice a day from `e2e-vmaas-netris-vast-caller.yml` (06:12 and 18:12 UTC).
+
+`vmaas-sanity-regression-netris` is manual-only in the policy and never blocks a pull request. It also runs every night at 05:24 UTC from `e2e-vmaas-sanity-regression-netris-caller.yml`.
 
 `bmaas-sanity-netris` is manual-only in the policy (checkbox or `/test bmaas-sanity-netris`) and never blocks a pull request; the pull-request suite runs the sanity tier only. The nightly at 03:12 UTC from `e2e-bmaas-sanity-netris-full-install-caller.yml` runs the sanity and regression tiers (`bmaas-sanity-regression`). `e2e-bmaas-sanity-only-netris-caller.yml` runs the sanity tier alone once a day, at 15:12 UTC.
 
