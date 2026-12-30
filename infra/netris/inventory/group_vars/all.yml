@@ -366,3 +366,7 @@ netris_storage_vast_controller_endpoint: "vast-csi-controller.osac-csi-backends.
 # Gateway handed to the per-tenant VAST VIP pools OSAC self-creates from the
 # storage CIDR (the data bridge's address).
 netris_storage_vast_gateway: "192.168.124.1"
+
+# ── VMaaS service tests ──────────────────────────────────────────────
+vmaas_virtctl_url: "https://github.com/kubevirt/kubevirt/releases/download/v1.8.4/virtctl-v1.8.4-linux-amd64"
+vmaas_virtctl_sha256: "7125d69c3b3e9c8185c106d9cdf77a817491e4657ac47f4509fb40d7aea59cca"

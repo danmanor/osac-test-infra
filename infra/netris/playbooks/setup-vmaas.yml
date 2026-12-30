@@ -532,6 +532,22 @@
         not ((ocp_vmaas_external_ip_tests_enabled | default(false) | bool) and
              (ocp_vmaas_external_ip_return_path_acknowledged | default(false) | bool))
 
+    # The guest SSH tests skip themselves without virtctl. Version and checksum
+    # are the ones of the E2E test image (Containerfile in the repository root).
+    - name: Install virtctl for the VMaaS service tests
+      ansible.builtin.shell:
+        cmd: >-
+          curl -fSL --retry 5 --retry-all-errors --retry-delay 5
+          --connect-timeout 30 --speed-limit 1024 --speed-time 120
+          -w 'virtctl-download: %{url_effective} http=%{http_code} time=%{time_total}s\n'
+          -o /tmp/virtctl.part "{{ vmaas_virtctl_url }}"
+          && echo "{{ vmaas_virtctl_sha256 }}  /tmp/virtctl.part" | sha256sum -c -
+          && install -m 0755 /tmp/virtctl.part /usr/local/bin/virtctl
+          && rm /tmp/virtctl.part
+        creates: /usr/local/bin/virtctl
+      become: true
+      when: lookup('env', 'LAB_TEST_SUITE') == 'vmaas-sanity-regression'
+
     - name: Report the VMaaS readiness result
       ansible.builtin.debug:
         msg: >-
