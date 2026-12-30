@@ -546,7 +546,6 @@
           && rm /tmp/virtctl.part
         creates: /usr/local/bin/virtctl
       become: true
-      when: lookup('env', 'LAB_TEST_SUITE') == 'vmaas-sanity-regression'
 
     - name: Report the VMaaS readiness result
       ansible.builtin.debug:
