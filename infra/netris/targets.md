@@ -143,11 +143,15 @@ the root `make e2e` does not wire up.
 | `TEST_SUITE` | Selects | Valid on |
 |---|---|---|
 | `vmaas` | `tests/e2e/networking/vmaas/test_vmaas_networking.py`, then its billing files | `vmaas` |
+| `vmaas-sanity` | `tests/e2e/vmaas/sanity/` | `vmaas` |
+| `vmaas-sanity-regression` | `tests/e2e/vmaas/` and `tests/e2e/references/` | `vmaas` |
 | `bmaas` | `tests/e2e/networking/bmaas/` | `bmaas` only: its `PROTOCOL_ICMP` rules are rejected with cudn_evpn |
 | `bmaas-sanity` | `tests/e2e/bmaas/sanity/` | `bmaas` |
 | `stretched` | `tests/e2e/networking/stretched/` | `full` |
 | `full` | `tests/e2e/` minus `networking/vmaas`, `networking/bmaas`, and `networking/caas`, serial | `full` |
 | `caas` | `tests/e2e/caas/` | `caas`, `full` |
+| `caas-sanity` | `tests/e2e/caas/sanity/` | `caas` |
+| `caas-sanity-regression` | `tests/e2e/caas/` and `tests/e2e/references/` | `caas` |
 
 `maas`, `caas_networking`, `maas_networking`, `storage`, `metering` and
 `references` also exist as `test-<suite>` targets. `tests/e2e/networking/vmaas/`
