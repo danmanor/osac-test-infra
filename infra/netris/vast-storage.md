@@ -474,11 +474,12 @@ make push-golden        # publish the captured qcow2 + .meta as an OCI artifact
   `quay_username`/`quay_password` (the CI secrets staged into `config`) through
   a generated config at `lab_vast_golden_registry_config_path`, because the
   published golden is a private artifact.
-- **`setup-infra` pulls it, `deploy-storage` expects it**: with
+- **`setup-infra` starts the pull, `deploy-storage` waits for it**: with
   `netris_storage_endpoint_enabled` and `lab_vast_golden_ref` set,
   `playbooks/deploy-setup.yml` runs `pull-golden.yml` (tag `vast_golden`, so it
-  can be run alone). `deploy-storage` then only stats the file and fails with
-  "run `make setup-infra`" instead of silently doing a 2.5 h full install. A
+  can be run alone). It runs in the background, see
+  `journalctl -u osac-vast-golden-pull`. When no pull was started and the file is
+  missing, `deploy-storage` fails with "run `make setup-infra`" instead of silently doing a 2.5 h full install. A
   fresh host or a CI runner therefore needs only the ref.
 
 `.github/workflows/vast-golden-build.yml` runs weekly and rebuilds only when the

@@ -12,6 +12,19 @@
     state: directory
     mode: "0755"
 
+# "activating" is the pause before the next attempt.
+- name: Wait for the golden image that setup-infra pulls
+  when:
+    - lab_vast_use_golden | bool
+    - lab_vast_golden_ref | length > 0
+  ansible.builtin.shell: |
+    while systemctl is-active {{ lab_vast_golden_pull_unit }} | grep -qxE 'active|activating'; do sleep 5; done
+    journalctl -u {{ lab_vast_golden_pull_unit }} --no-pager -n 30 -o cat
+  register: _lab_vast_golden_pull
+  changed_when: false
+  failed_when: false
+  timeout: 3600
+
 - name: Stat the VAST golden image
   ansible.builtin.stat:
     path: "{{ lab_vast_golden_image }}"
@@ -20,8 +33,8 @@
   when: lab_vast_use_golden | bool
 
 - name: Fail when the golden is configured but was never pulled
-  # setup-infra pulls it (see pull-golden.yml); reaching this point without the
-  # file means the deploy was started directly, and a silent fallback would be a
+  # setup-infra starts the pull (see pull-golden.yml); without the file here it
+  # failed, or the deploy was started directly, and a silent fallback would be a
   # 2.5 h appliance install instead of the clone this run asked for.
   when:
     - lab_vast_use_golden | bool
@@ -32,7 +45,14 @@
       {{ lab_vast_golden_image }} is missing but lab_vast_golden_ref is set
       ({{ lab_vast_golden_ref }}). The published golden is pulled during
       setup-infra: run `make setup-infra INFRA=netris ...`, or place the file
-      yourself.
+      yourself. Log of the pull:
+      {{ (_lab_vast_golden_pull.stdout | default('') | trim) or 'none, it was not started' }}
+      {% if 'unauthorized' in ((_lab_vast_golden_pull.stdout | default('')) | lower) %}
+      The registry refused the credentials. The published golden is a private
+      artifact: grant the Quay account the deploy staged (quay_username) read
+      on that repository, or set lab_vast_golden_registry_config to a config
+      that can read it.
+      {% endif %}
 
 - name: Decide whether this deploy clones the golden image
   ansible.builtin.set_fact:

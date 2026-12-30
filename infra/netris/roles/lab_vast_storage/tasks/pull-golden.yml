@@ -1,9 +1,9 @@
 ---
 # Pull the published VAST golden image onto a host that does not have one.
 #
-# This is a one-time host precondition, so setup-infra runs it (gated on storage
-# being enabled, see playbooks/deploy-setup.yml); deploy-storage only asserts
-# that the file is there. Kept as its own task file so it can be run alone:
+# This is a one-time host precondition, so setup-infra starts it (gated on storage
+# being enabled, see playbooks/deploy-setup.yml) and does not wait; deploy-storage
+# waits for it (image.yml). Kept as its own task file so it can be run alone:
 #
 #   ansible-playbook playbooks/deploy-setup.yml --tags vast_golden \
 #     -e netris_storage_endpoint_enabled=true -e lab_vast_golden_ref=<ref>
@@ -81,47 +81,36 @@
     # lives 600 s (X-Amz-Expires=600). The 108 GiB golden cannot cross that in one
     # request -- measured: it stops at 601 s with "unexpected EOF" -- and
     # `oras pull` restarts from byte zero on every retry, so it never finishes.
-    # The script fetches the layer in 2 GiB ranges, each with a fresh redirect,
-    # and verifies the layer's sha256 (see scripts/pull-vast-artifact.sh).
-    - name: Pull the published golden image
-      ansible.builtin.shell: |
-        set -o pipefail
-        exec {{ (role_path ~ '/../../scripts/pull-vast-artifact.sh') | quote }} \
-          --ref {{ lab_vast_golden_ref | quote }} \
-          --dest-dir {{ lab_vast_image_dir | quote }} \
-          --media-type application/vnd.osac.vast-golden.qcow2.part.zstd \
-          --media-type application/vnd.osac.vast-golden.qcow2.part \
-          --media-type application/vnd.osac.vast-golden.qcow2 \
-          --media-type application/vnd.osac.vast-golden.meta \
-          {{ ('--registry-config ' ~ (_lab_vast_pull_registry_config | quote)) if _lab_vast_pull_registry_config | length > 0 else '' }}
-      register: _lab_vast_golden_pull
-      changed_when: true
-      # Not failed here: the message below explains *why* it failed, which a bare
-      # "non-zero return code" does not (an authorization error is the common one).
+    # The script fetches the parts one by one, each with a fresh redirect, and
+    # verifies the sha256 (see scripts/pull-vast-artifact.sh).
+    #
+    # It takes about 12 minutes and needs only the disk, so it runs in the
+    # background while the lab and OCP deploy; image.yml waits for it. Three
+    # attempts, 30 seconds apart.
+    - name: Check whether an earlier setup is still pulling
+      ansible.builtin.command: systemctl is-active {{ lab_vast_golden_pull_unit }}
+      register: _lab_vast_golden_pulling
+      changed_when: false
       failed_when: false
-      until: _lab_vast_golden_pull.rc == 0
-      retries: 2
-      delay: 30
 
-    - name: Stop with an actionable message when the golden cannot be pulled
-      when: _lab_vast_golden_pull.rc != 0
-      ansible.builtin.fail:
-        msg: >-
-          could not pull {{ lab_vast_golden_ref }}
-          (rc {{ _lab_vast_golden_pull.rc }}):
-          {{ (_lab_vast_golden_pull.stderr | default('') | trim) or 'no error output' }}.
-          {% if 'unauthorized' in ((_lab_vast_golden_pull.stderr | default('')) | lower) %}
-          The registry refused the credentials. The published golden is a private
-          artifact: grant the Quay account the deploy staged (quay_username) read
-          on that repository, or set lab_vast_golden_registry_config to a config
-          that can read it.
-          {% endif %}
+    - name: Forget an earlier failed pull
+      ansible.builtin.command: systemctl reset-failed {{ lab_vast_golden_pull_unit }}
+      changed_when: false
+      failed_when: false
 
-    # Registered under its own name: a skipped task still registers a value, and
-    # re-registering over `_lab_vast_golden` here made a deploy with an existing
-    # golden look like a missing one (full install instead of a clone).
-    - name: Re-stat the pulled golden image
-      ansible.builtin.stat:
-        path: "{{ lab_vast_golden_image }}"
-        get_checksum: false
-      register: _lab_vast_golden_pull_stat
+    # --same-dir: a relative path to the registry config keeps working.
+    - name: Start the pull of the published golden image in the background
+      when: _lab_vast_golden_pulling.stdout not in ['active', 'activating']
+      ansible.builtin.command: >-
+        systemd-run --same-dir --unit={{ lab_vast_golden_pull_unit }}
+        -p Restart=on-failure -p RestartSec=30
+        -p StartLimitIntervalSec=infinity -p StartLimitBurst=3
+        /bin/bash {{ (role_path ~ '/../../scripts/pull-vast-artifact.sh') | realpath | quote }}
+        --ref {{ lab_vast_golden_ref | quote }}
+        --dest-dir {{ lab_vast_image_dir | quote }}
+        --media-type application/vnd.osac.vast-golden.qcow2.part.zstd
+        --media-type application/vnd.osac.vast-golden.qcow2.part
+        --media-type application/vnd.osac.vast-golden.qcow2
+        --media-type application/vnd.osac.vast-golden.meta
+        {{ ('--registry-config ' ~ (_lab_vast_pull_registry_config | quote)) if _lab_vast_pull_registry_config | length > 0 else '' }}
+      changed_when: true

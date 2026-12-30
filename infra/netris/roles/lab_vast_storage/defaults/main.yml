@@ -31,10 +31,12 @@ lab_vast_use_golden: true
 # `qemu-img convert -c` is single-threaded. Only enable when space requires it.
 lab_vast_golden_compress: false
 # Optional published copy of the golden image (an OCI artifact holding the
-# qcow2 and its .meta, pushed with oras). deploy-storage pulls it when the
+# qcow2 and its .meta, pushed with oras). setup-infra pulls it when the
 # local golden is missing, so a fresh host or a CI runner needs only this ref.
 # Example: quay.io/<org>/osac-vast-golden:5-4-1-sp3-2026-12
 lab_vast_golden_ref: ""
+# systemd unit of the pull, which runs in the background.
+lab_vast_golden_pull_unit: osac-vast-golden-pull
 # Optional credentials file for the pull (see LAB_VAST_REGISTRY_CONFIG in the
 # backend Makefile). When empty, the pull authenticates with the backend's
 # quay_username/quay_password (the CI secrets staged into `config`) through a

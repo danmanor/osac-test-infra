@@ -26,8 +26,8 @@
     - setup-infra
 
 # The published VAST golden is a one-time host precondition like the cloud
-# images the setup-infra role caches: pulling it here keeps it out of the
-# 120-minute storage deploy, needs neither the fabric nor OCP, and fails early.
+# images the setup-infra role caches. The pull needs neither the fabric nor OCP,
+# so it starts here and runs in the background; deploy-storage waits for it.
 # Gated on the same flag that enables the storage endpoint, and on a ref being
 # configured -- a golden *build* sets neither, because it installs from the base
 # image and publishes rather than pulls. Tagged so it can be run on its own.

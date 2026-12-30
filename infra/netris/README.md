@@ -885,8 +885,8 @@ The canonical order, which is what this lab was built with:
 cd infra/netris
 make setup-infra \
   EXTRA_VARS="netris_storage_endpoint_enabled=true lab_vast_golden_ref=quay.io/osac-project/osac-vast-golden:latest"
-                                      # prerequisites, OCP SNO image cached, and the
-                                      # published golden pulled (~20 min on the lab)
+                                      # prerequisites, OCP SNO image cached; the pull
+                                      # of the published golden runs on in the background
 make deploy-infra                     # netris-lab, ~12 min
 make deploy-ocp                       # restore OCP + DNS, ~15 min
 make deploy-osac DEPLOY_SUITE=vmaas \
@@ -899,7 +899,7 @@ make prepare-suite DEPLOY_SUITE=vmaas  # setup-vmaas, then setup-storage (applia
 
 Why that order, and what actually constrains it:
 
-- **`setup-infra` pulls the golden; `deploy-storage` only checks for it.** The
+- **`setup-infra` starts the golden pull; `deploy-storage` waits for it.** The
   pull runs only with both `netris_storage_endpoint_enabled=true` and a
   `lab_vast_golden_ref`. Pass the same ref to `deploy-storage`: with a ref set and
   no local golden it fails with "run `make setup-infra`" instead of quietly doing
@@ -1061,7 +1061,7 @@ host keys, DB) — intended for one sequential lab VM.
   was captured from** (the current one expires 2026-12-25; the management
   certificate lasts to 2028-06-08). `make golden-info` reports the dates and
   fails under 14 days; `make build-golden` rebuilds and publishes, and
-  `deploy-storage` pulls the published ref when the local golden is missing.
+  `setup-infra` pulls the published ref when the local golden is missing.
   See [`vast-storage.md`](vast-storage.md#golden-image-freshness-a-periodic-rebuild-is-required).
 
   Registry credentials: oras reads `~/.docker/config.json`; on this lab pass
