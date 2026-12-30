@@ -25,11 +25,11 @@ on:
         required: false
         default: ""
       pr-repository:
-        description: "Ignored when a PR number is given; otherwise empty or this repository"
+        description: "Ignored when a PR number is given; otherwise the repository to test, a fork included. Empty: this repository"
         required: false
         default: ""
       pr-ref:
-        description: "Ignored when a PR number is given; otherwise the branch to test"
+        description: "Ignored when a PR number is given; otherwise the branch to test. A fork needs it"
         required: false
         default: ""
       pr-sha:
@@ -195,8 +195,16 @@ jobs:
               exit 1
             fi
             if [[ -n "${TYPED_REPOSITORY}" && "${TYPED_REPOSITORY}" != "${REPO}" ]]; then
-              echo "::error::A repository other than ${REPO} needs a pull request number."
-              exit 1
+              [[ "${TYPED_REPOSITORY}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || {
+                echo "::error::The requested repository is invalid."
+                exit 1
+              }
+              [[ -n "${TYPED_REF}" ]] || { echo "::error::A fork needs pr-ref, the branch to test."; exit 1; }
+              repository="${TYPED_REPOSITORY}"
+              # Without a pull request the author is the owner of the fork. The association only has to be
+              # set: it turns on "Authorize fork PR", which checks that the author is an organization member.
+              fork_author="${TYPED_REPOSITORY%%/*}"
+              fork_association="FORK_OWNER"
             fi
             if [[ -n "${TYPED_REF}" ]]; then
               ref="${TYPED_REF}"
