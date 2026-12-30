@@ -143,11 +143,15 @@ the root `make e2e` does not wire up.
 | `TEST_SUITE` | Selects | Valid on |
 |---|---|---|
 | `vmaas` | `tests/e2e/networking/vmaas/test_vmaas_networking.py`, then its billing files | `vmaas` |
+| `vmaas-sanity` | `tests/e2e/vmaas/sanity/` | `vmaas` |
+| `vmaas-sanity-regression` | `tests/e2e/vmaas/` and `tests/e2e/references/` | `vmaas` |
 | `bmaas` | `tests/e2e/networking/bmaas/` | `bmaas` only: its `PROTOCOL_ICMP` rules are rejected with cudn_evpn |
 | `bmaas-sanity` | `tests/e2e/bmaas/sanity/` | `bmaas` |
 | `stretched` | `tests/e2e/networking/stretched/` | `full` |
 | `full` | `tests/e2e/` minus `networking/vmaas`, `networking/bmaas`, and `networking/caas`, serial | `full` |
 | `caas` | `tests/e2e/caas/` | `caas`, `full` |
+| `caas-sanity` | `tests/e2e/caas/sanity/` | `caas` |
+| `caas-sanity-regression` | `tests/e2e/caas/` and `tests/e2e/references/` | `caas` |
 
 `maas`, `caas_networking`, `maas_networking`, `storage`, `metering` and
 `references` also exist as `test-<suite>` targets. `tests/e2e/networking/vmaas/`
@@ -186,7 +190,7 @@ The PR E2E commands use the same split:
 | `OSAC_PROFILE` | derived | Not an override. The backend derives `caas-ci`, `vmaas-ci`, `bmaas-ci`, or `full-ci` from `DEPLOY_SUITE` and rejects a command-line override. |
 | `OSAC_MONO_DIR` | `/opt/osac` | Root `test-<suite>` targets: the OSAC mono-repo checkout that pytest runs in. |
 | `LAB_SPINES`, `LAB_LEAVES`, `LAB_GENERAL_SOFTGATES`, `LAB_SNAT_SOFTGATES`, `LAB_SERVERS`, `LAB_OOB` | empty | Device counts of the lab; empty keeps the default. See README "Lab topology". Use the same values for every target of one lab. |
-| `LAB_TEST_SUITE` | empty | Suite whose server minimum applies when it is not the deploy suite (`bmaas-sanity`). |
+| `LAB_TEST_SUITE` | empty | Suite whose server minimum applies when it is not the deploy suite (`bmaas-sanity`). A manual `caas-sanity` or `caas-sanity-regression` run must set it too: it also selects the host label. |
 | `BARE_METAL_SERVICES` | derived | Ansible `bare_metal_services`: true for `caas`, `maas`, `bmaas` and `full`, false for `vmaas`. |
 | `OSAC_TEST_TENANT_NAME` | `tenant1` | Tenant that the CaaS, MaaS and BMaaS setup and deploy targets use. |
 | `CAAS_*`, `MAAS_*` | see below | CaaS and MaaS worker, image and template settings. |
@@ -195,7 +199,7 @@ The CaaS variables:
 
 | Variable | Default | Used by |
 |---|---|---|
-| `CAAS_BAREMETAL_INSTANCE_TYPE` | `ci-worker` | `setup-caas`, `deploy-caas` |
+| `CAAS_BAREMETAL_INSTANCE_TYPE` | `ci-worker`; `default` for `LAB_TEST_SUITE=caas-sanity` and `caas-sanity-regression` | `setup-caas`, `deploy-caas` |
 | `CAAS_DISK_IMAGE_NAME` | `rhcos-4-22-amd64` | `setup-caas`, `deploy-caas`; MaaS default |
 | `CAAS_DISK_IMAGE_SOURCE_REF` | `oci://quay.io/osac-project/rhcos:4.22.0` | `setup-caas`; MaaS default |
 | `CAAS_WORKER_COUNT` | `1` | `setup-caas`, `deploy-caas` |

@@ -131,7 +131,7 @@ Rules between the counts:
 - At most 4 softgates in total: each needs one of the four ISP ports on `ns-leaf-0`.
 - With 4 leaves, `LAB_SERVERS` must be even: servers divide evenly over the leaf pairs.
 - The suite needs enough servers, the OCP node included: `vmaas` 1, `stretched` and `caas` 2,
-  `maas` 3, `bmaas`, `bmaas-sanity` and `full` 4. A CaaS cluster with more than one worker needs one more
+  `maas` 3, `bmaas`, `bmaas-sanity`, `caas-sanity` and `full` 4, `caas-sanity-regression` 6. A CaaS cluster with more than one worker needs one more
   server per worker.
 - `ocp_evpn_bgp_active_backup` needs at least 2 leaves.
 
@@ -288,8 +288,12 @@ The test-suite targets are:
 | `TEST_SUITE` | Make target | OSAC test path |
 |---|---|---|
 | `caas` | `test-caas` | `tests/e2e/caas/` |
+| `caas-sanity` | `test-caas-sanity` | `tests/e2e/caas/sanity/`, two tests at once |
+| `caas-sanity-regression` | `test-caas-sanity-regression` | `tests/e2e/caas/` and `tests/e2e/references/`, three groups at once; needs `LAB_SERVERS=6` |
 | `maas` | `test-maas` | Dedicated OSAC path, when it exists |
 | `vmaas` | `test-vmaas` | `tests/e2e/networking/vmaas/test_vmaas_networking.py`, then its billing files |
+| `vmaas-sanity` | `test-vmaas-sanity` | `tests/e2e/vmaas/sanity/`, eight tests at once |
+| `vmaas-sanity-regression` | `test-vmaas-sanity-regression` | `tests/e2e/vmaas/` and `tests/e2e/references/`, eight tests at once; the checks over SSH inside a VM are skipped |
 | `bmaas` | `test-bmaas` | `tests/e2e/networking/bmaas/` |
 | `bmaas-sanity` | `test-bmaas-sanity` | `tests/e2e/bmaas/sanity/` |
 | `bmaas-sanity-regression` | `test-bmaas-sanity-regression` | `tests/e2e/bmaas/`: both tiers in parallel, on a lab with one host labeled only for the inventory exhaustion test, then the tests that compare the inventory. With an osac checkout that does not support that label: the sanity tests, all at once, then the regression tier, serial |
@@ -301,13 +305,19 @@ The PR E2E commands use the same split:
 | PR command | Deployment `DEPLOY_SUITE` | `TEST_SUITE` | OSAC profile | Check |
 |---|---|---|---|---|
 | `/test vmaas-netris` | `vmaas` | `vmaas` | `vmaas-ci` | `E2E / VMaaS Netris Full Install` |
+| `/test vmaas-sanity-netris` | `vmaas` | `vmaas-sanity` | `vmaas-ci` | `E2E / VMaaS Sanity Netris Full Install` |
 | `/test bmaas-netris` | `bmaas` | `bmaas` | `bmaas-ci` | `E2E / BMaaS Netris Full Install` |
 | `/test bmaas-sanity-netris` | `bmaas` | `bmaas-sanity` | `bmaas-ci` | `E2E / BMaaS Sanity Netris Full Install` |
 | `/test caas-netris` | `caas` | `caas_networking` | `caas-ci` | `E2E / CaaS Netris Full Install` |
+| `/test caas-sanity-netris` | `caas` | `caas-sanity` | `caas-ci` | `E2E / CaaS Sanity Netris Full Install` |
 | `/test vmaas-netris-vast` | `vmaas` | none: runs `make test-vmaas-storage` only | `vmaas-ci` | `E2E / VMaaS Netris VAST Full Install` |
 
 `vmaas-netris-vast` is manual-only in the policy (checkbox or `/test vmaas-netris-vast`); no pull request runs it
 automatically. It also runs twice a day from `e2e-vmaas-netris-vast-caller.yml` (06:12 and 18:12 UTC).
+
+`vmaas-sanity-netris` is manual-only in the policy and never blocks a pull request; the pull-request suite runs the sanity tier only. The nightly at 05:24 UTC from `e2e-vmaas-sanity-netris-full-install-caller.yml` runs the sanity and regression tiers (`vmaas-sanity-regression`). `e2e-vmaas-sanity-only-netris-caller.yml` runs the sanity tier alone once a day, at 17:24 UTC.
+
+`caas-sanity-netris` works the same way: `e2e-caas-sanity-netris-full-install-caller.yml` runs both tiers every night at 00:36 UTC, and `e2e-caas-sanity-only-netris-caller.yml` the sanity tier alone at 12:36 UTC.
 
 `bmaas-sanity-netris` is manual-only in the policy (checkbox or `/test bmaas-sanity-netris`) and never blocks a pull request; the pull-request suite runs the sanity tier only. The nightly at 03:12 UTC from `e2e-bmaas-sanity-netris-full-install-caller.yml` runs the sanity and regression tiers (`bmaas-sanity-regression`). `e2e-bmaas-sanity-only-netris-caller.yml` runs the sanity tier alone once a day, at 15:12 UTC.
 

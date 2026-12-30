@@ -2,7 +2,7 @@ REPORTS_DIR ?= reports
 
 # DEPLOY_SUITE selects what is deployed; TEST_SUITE selects the OSAC tests and
 # defaults to the same name. See infra/netris/targets.md.
-.PHONY: test lint format test-vmaas test-stretched test-caas test-caas-networking \
+.PHONY: test lint format test-vmaas test-vmaas-sanity test-vmaas-sanity-regression test-stretched test-caas test-caas-sanity test-caas-sanity-regression test-caas-networking \
         test-caas_networking test-maas test-maas-networking test-maas_networking \
         test-storage test-vmaas-storage test-bmaas test-metering test-references test-full
 
@@ -64,6 +64,20 @@ test-vmaas:
 	if [ "$$main" -ne 0 ]; then exit "$$main"; fi; \
 	exit "$$billing"
 
+# The VMaaS service tests (tests/e2e/vmaas/) and the reference tests, with the markers of
+# the scheduled VMaaS run of osac. Every VM runs on the OCP node: eight workers fit the
+# default lab and take about an hour. Without -x: the tests do not depend on each other.
+# The lab has no virtctl, so the tests that reach a VM over SSH stop after their API checks:
+# virtctl cannot reach a VM whose primary network is the tenant network.
+test-vmaas-sanity-regression:
+	mkdir -p $(REPORTS_DIR)
+	cd $(OSAC_MONO_DIR) && uv run pytest tests/e2e/vmaas/ tests/e2e/references/ -m "sanity or regression or requires_vmaas or reference_common or reference_networking" -n 8 --dist worksteal -v --tb=short --durations=60 $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/vmaas-sanity-regression.xml
+
+# The sanity tier alone, as above.
+test-vmaas-sanity:
+	mkdir -p $(REPORTS_DIR)
+	cd $(OSAC_MONO_DIR) && uv run pytest tests/e2e/vmaas/sanity/ -m sanity -n 8 --dist worksteal -v --tb=short --durations=60 $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/vmaas-sanity.xml
+
 test-stretched:
 	mkdir -p $(REPORTS_DIR)
 	cd $(OSAC_MONO_DIR) && uv run pytest tests/e2e/networking/stretched/ -x -n 0 -v --tb=short $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/stretched.xml
@@ -71,6 +85,18 @@ test-stretched:
 test-caas:
 	mkdir -p $(REPORTS_DIR)
 	cd $(OSAC_MONO_DIR) && uv run pytest tests/e2e/caas/ -v $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/caas.xml
+
+# The CaaS service tests (tests/e2e/caas/) and the reference tests, with the markers of the
+# scheduled CaaS run of osac. Three groups of tests run at once, and need five hosts:
+# --dist loadgroup keeps the tests of a group on one worker, see docs/testing/e2e.md of osac.
+test-caas-sanity-regression:
+	mkdir -p $(REPORTS_DIR)
+	cd $(OSAC_MONO_DIR) && uv run pytest tests/e2e/caas/ tests/e2e/references/ -m "sanity or regression or requires_caas or reference_common" -n 3 --dist loadgroup -v --tb=short --durations=30 $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/caas-sanity-regression.xml
+
+# The sanity tier alone: two tests at once, on three hosts.
+test-caas-sanity:
+	mkdir -p $(REPORTS_DIR)
+	cd $(OSAC_MONO_DIR) && uv run pytest tests/e2e/caas/sanity/ -m sanity -n 2 --dist loadgroup -v --tb=short --durations=30 $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/caas-sanity.xml
 
 test-storage:
 	mkdir -p $(REPORTS_DIR)
