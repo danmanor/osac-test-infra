@@ -11,7 +11,7 @@ on:
     # Once a night, in the early-morning window the other manual-only suites
     # use (netbox at 03:00, agentless-net at 03:15). The sanity and regression
     # cohort holds a Netris metal box for about 4h50m, longer than the plain
-    # bmaas-netris slots are spaced (currently ten a day for flake hunting);
+    # bmaas-netris slots are spaced (five a day);
     # 03:12 keeps its start slot off them.
     - cron: "12 3 * * *"
   workflow_dispatch:

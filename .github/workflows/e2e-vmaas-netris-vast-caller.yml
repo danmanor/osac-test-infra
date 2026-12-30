@@ -15,9 +15,9 @@ permissions:
 
 on:
   schedule:
-    # Twice a day, offset from the plain vmaas-netris slots (which run ten
-    # times a day) and the bmaas-netris ones, so the suites do not compete for
-    # metal boxes: 54 min after the bmaas pair and 36 min before the plain one.
+    # Twice a day, offset from the slots of the plain Netris suites, so the
+    # suites do not ask for a metal box at the same time: 12 min after a
+    # caas-netris run, and an hour before the next bmaas or vmaas one.
     - cron: "12 6,18 * * *"
   workflow_dispatch:
     inputs:
@@ -74,7 +74,7 @@ concurrency:
   # and a scheduled or manual run gets a group of its own, so no run has to wait
   # in a shared queue and be cancelled while pending. The group is separate from
   # the plain suite's: the two are different labs, and sharing a group dropped
-  # this suite behind the ten-a-day plain schedule.
+  # this suite behind the plain schedule.
   group: vmaas-netris-vast-${{ inputs.pr-number || github.run_id }}
   cancel-in-progress: ${{ inputs.pr-number != '' }}
 

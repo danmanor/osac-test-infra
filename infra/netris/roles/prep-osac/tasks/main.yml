@@ -188,8 +188,8 @@
   register: _netris_overlay_raw
   when: _netris_overlay_stat.stat.exists
 
-# netris.yaml layers after instance.yaml, as in the Helm command. caas-ci has no
-# overlay.
+# netris.yaml layers after instance.yaml, as in the Helm command. Only caas-ci may
+# lack one, in an older osac checkout.
 - name: Combine the base profile and the Netris overlay
   ansible.builtin.set_fact:
     _profile_values: >-

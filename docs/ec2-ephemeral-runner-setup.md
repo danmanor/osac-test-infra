@@ -231,9 +231,8 @@ From the GitHub Actions UI, dispatch **E2E BMaaS Netris Full Install** to run
 `DEPLOY_SUITE=vmaas`, which derives the `vmaas-ci` profile and selects
 `tests/e2e/networking/vmaas/`. Dispatch **E2E CaaS Netris Full Install** to run
 `DEPLOY_SUITE=caas TEST_SUITE=caas_networking`, which derives the `caas-ci`
-profile and selects `tests/e2e/networking/caas/`. The BMaaS and VMaaS
-workflows can also be triggered by their matching PR labels and nightly
-schedules; CaaS Netris is manual-only.
+profile and selects `tests/e2e/networking/caas/`. All three also run
+on a schedule, and the BMaaS and VMaaS workflows by their matching PR labels.
 `aws-region` (default `us-east-1`) can optionally be overridden for all three
 workflows. BMaaS and VMaaS also allow an `instance-type` override; CaaS Netris
 currently offers only `c5n.metal`. Neither setting is sensitive. For a PR run,

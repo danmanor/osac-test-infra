@@ -1,7 +1,7 @@
 # Path filters of the E2E policy (.github/e2e-policy.yml). A change to a file that matches e2e-code can change what the
 # full-install suites do. Documentation and ownership files cannot, so they skip the suites (as the old workflow triggers
 # did with paths-ignore). infra/netris/ is left out too: the automatic suites (VMaaS, CaaS, BMaaS) do not run that
-# backend. A change to it runs the VMaaS and BMaaS Netris suites instead (netris-infra below).
+# backend. A change to it runs the VMaaS, BMaaS and CaaS Netris suites instead (netris-infra below).
 # A pull request cannot change these filters for itself: e2e-pr.yml reads them from the default branch.
 e2e-code:
   - '**'
@@ -13,7 +13,7 @@ e2e-code:
   - '!infra/netris/**'
   - '!quarantine/**'
 
-# The Netris backend: a change to it runs the VMaaS and BMaaS Netris suites (.github/e2e-policy.yml).
+# The Netris backend: a change to it runs the VMaaS, BMaaS and CaaS Netris suites (.github/e2e-policy.yml).
 netris-infra:
   - 'infra/netris/**'
   - '!**/*.md'

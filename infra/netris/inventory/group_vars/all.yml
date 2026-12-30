@@ -156,12 +156,10 @@ netris_tenant_subnet_cidr: "192.168.101.0/24"
 caas_netris_ingress_ip: "192.168.101.28"
 caas_tenant_dhcp_start: "192.168.101.100"
 caas_tenant_dhcp_end: "192.168.101.254"
-# Guest ingress VIP range for the CaaS Netris E2E suite. The suite creates its
-# tenant subnet as 172.22.1.0/24 (osac
-# tests/e2e/networking/caas/test_caas_netris_networking.py), whose address
-# plan places the load-balancer VIP block at 172.22.1.192/26 and DHCP at
-# 172.22.1.129-172.22.1.190. Keep the range inside the LB VIP block and
-# outside DHCP. Empty outside the CaaS Netris suite.
+# Guest ingress VIP range of the CI cluster template (ocp-ci-small), which picks
+# its ingress VIP from it. Keep the range inside the load-balancer VIP block of
+# the tenant subnet and outside its DHCP range. The CaaS Netris suite does not
+# need it: its template (ocp-small) gets the endpoints from the ClusterOrder controller.
 caas_guest_ingress_ip_range: ""
 caas_baremetal_instance_type: "ci-worker"
 caas_baremetal_instance_type_profiles:
@@ -340,8 +338,8 @@ ocp_evpn_backup_p2p_cidr: "192.0.3.0/30"
 
 # ── Netris Fabric Manager (VMaaS, OSAC networking contract) ──────────
 # Suites whose NetworkClass selects the cudn_evpn Kubernetes Manager. The
-# values/<profile>/netris.yaml overlay sets it (cudn_evpn for vmaas and full,
-# "" for bmaas); caas-ci sets cudn_evpn in instance.yaml. This list gates the
+# values/<profile>/netris.yaml overlay sets it (cudn_evpn for vmaas, caas and
+# full, "" for bmaas). This list gates the
 # EVPN host setup in deploy-ocp and the prep-osac asserts.
 netris_k8s_manager_suites: [vmaas, caas, full]
 # Netris private allocation of the lab; always in excludedIpv4Cidrs.

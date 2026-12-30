@@ -16,9 +16,8 @@
 # networking_provisioning_enabled, which defaults to true and can be
 # overridden with EXTRA_VARS for the initial install. The lab has a real
 # Netris controller.
-# values/<profile>/netris.yaml selects the managers for vmaas,
-# bmaas and full; caas-ci and its maas alias have no overlay and keep their
-# k8sManager. These overrides hold what only the lab knows: the excluded ranges,
+# values/<profile>/netris.yaml selects the managers and the poll intervals.
+# These overrides hold what only the lab knows: the excluded ranges,
 # the tenant defaults, and the manager settings and secrets in
 # aap.instanceGroups.networkFulfillment. clusterFulfillment.config rejects keys
 # outside its declared schema, so the BM provisioning V-Net stays only on

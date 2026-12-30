@@ -250,7 +250,7 @@ cluster roles.
 | `make deploy-maas` | Create the MaaS catalog cluster with two `g5` BareMetalInstanceTypes and template defaults | ~60 min |
 | `make deploy-suite DEPLOY_SUITE=caas` or `DEPLOY_SUITE=maas` | Run setup, shared pytest tenant fixtures, tenant Netris networking, and persistent cluster deployment | setup + deploy |
 | `make deploy-suite DEPLOY_SUITE=bmaas` | Run BMaaS setup, shared pytest tenant fixtures, and create one persistent BMI in each tenant | setup + provisioning |
-| `OSAC_CLUSTER_TEMPLATE=ocp-small make e2e INFRA=netris DEPLOY_SUITE=caas TEST_SUITE=caas_networking EXTRA_VARS="$IMG caas_guest_ingress_ip_range=172.22.1.240-172.22.1.243"` (or `maas`) from the repo root | Run setup and then the OSAC pytest suite when it exists; the suite fixtures will create tenants | varies |
+| `OSAC_CLUSTER_TEMPLATE=ocp-small make e2e INFRA=netris DEPLOY_SUITE=caas TEST_SUITE=caas_networking EXTRA_VARS="$IMG"` (or `maas`) from the repo root | Run setup and then the OSAC pytest suite when it exists; the suite fixtures will create tenants | varies |
 
 CaaS and MaaS setup do not add a router to worker management DHCP leases.
 A full `redeploy-fresh` recreates the management VM and its DHCP file; a partial
@@ -277,8 +277,8 @@ path and defaults to `DEPLOY_SUITE`. Netris networking tests live under
 
 | Deployment `DEPLOY_SUITE` | Derived OSAC profile and Netris overlay in the OSAC checkout | Target run by `make prepare-suite` | Default `TEST_SUITE` / test target |
 |---|---|---|---|
-| `caas` | `caas-ci` (no Netris overlay) | `setup-caas` | `caas` / `test-caas` |
-| `maas` | `caas-ci` (no Netris overlay) | `setup-maas` | `maas` / `test-maas` |
+| `caas` | `caas-ci` + `osac-installer/values/caas-ci/netris.yaml` (an older osac checkout installs without it) | `setup-caas` | `caas` / `test-caas` |
+| `maas` | `caas-ci` + `osac-installer/values/caas-ci/netris.yaml` (an older osac checkout installs without it) | `setup-maas` | `maas` / `test-maas` |
 | `vmaas` | `vmaas-ci` + `osac-installer/values/vmaas-ci/netris.yaml` | `setup-vmaas` | `vmaas` / `test-vmaas` |
 | `bmaas` | `bmaas-ci` + `osac-installer/values/bmaas-ci/netris.yaml` | `setup-bmaas` | `bmaas` / `test-bmaas` |
 | `full` | `full-ci` + `osac-installer/values/full-ci/netris.yaml` | `setup-full` | `full` / `test-full` |
@@ -303,11 +303,11 @@ The PR E2E commands use the same split:
 | `/test vmaas-netris` | `vmaas` | `vmaas` | `vmaas-ci` | `E2E / VMaaS Netris Full Install` |
 | `/test bmaas-netris` | `bmaas` | `bmaas` | `bmaas-ci` | `E2E / BMaaS Netris Full Install` |
 | `/test bmaas-sanity-netris` | `bmaas` | `bmaas-sanity` | `bmaas-ci` | `E2E / BMaaS Sanity Netris Full Install` |
-| `/test caas-netris` | `caas` | `caas_networking` | `caas-ci` | `E2E / CaaS Netris Full Install` (manual-only) |
+| `/test caas-netris` | `caas` | `caas_networking` | `caas-ci` | `E2E / CaaS Netris Full Install` |
 | `/test vmaas-netris-vast` | `vmaas` | none: runs `make test-vmaas-storage` only | `vmaas-ci` | `E2E / VMaaS Netris VAST Full Install` |
 
-`vmaas-netris-vast` and `caas-netris` are manual-only in the policy (checkbox or `/test <suite>`); no pull request runs them
-automatically. `vmaas-netris-vast` also runs twice a day from `e2e-vmaas-netris-vast-caller.yml` (06:12 and 18:12 UTC).
+`vmaas-netris-vast` is manual-only in the policy (checkbox or `/test vmaas-netris-vast`); no pull request runs it
+automatically. It also runs twice a day from `e2e-vmaas-netris-vast-caller.yml` (06:12 and 18:12 UTC).
 
 `bmaas-sanity-netris` is manual-only in the policy (checkbox or `/test bmaas-sanity-netris`) and never blocks a pull request; the pull-request suite runs the sanity tier only. The nightly at 03:12 UTC from `e2e-bmaas-sanity-netris-full-install-caller.yml` runs the sanity and regression tiers (`bmaas-sanity-regression`).
 
@@ -444,7 +444,8 @@ Netris link lands on a leaf other than `ocp_evpn_backup_leaf_index`.
 
 Netris/CUDN EVPN settings are overlays inside the existing OSAC service profile
 directories: `osac-installer/values/vmaas-ci/netris.yaml`,
-`osac-installer/values/bmaas-ci/netris.yaml`, and
+`osac-installer/values/bmaas-ci/netris.yaml`,
+`osac-installer/values/caas-ci/netris.yaml`, and
 `osac-installer/values/full-ci/netris.yaml`. The backend layers the selected
 overlay after the base profile and generates `netris-runtime.yaml` with lab
 controller, site, VPC, and credential values. The stretched test suite runs
@@ -469,7 +470,7 @@ VMaaS EVPN runs the OSAC Netris Fabric Manager (`osac.templates.netris`) and the
 |-------|--------|
 | `global.networking.provisioningEnabled` | `networking_provisioning_enabled` in inventory/EXTRA_VARS (default: `true`) |
 | `fabricManager: netris` | `netris-runtime.yaml`, generated after the optional profile overlay for all deployment suites |
-| `global.networking.k8sManager` | `netris.yaml`: `cudn_evpn` for vmaas and full, `""` for bmaas; caas-ci sets `cudn_evpn` in `instance.yaml` (prep-osac asserts vmaas, caas, full and bmaas) |
+| `global.networking.k8sManager` | `netris.yaml`: `cudn_evpn` for vmaas, caas and full, `""` for bmaas (prep-osac asserts vmaas, caas, full and bmaas) |
 | `global.networking.networkClass.defaults` | `virtualNetworkIPv4CIDR` and `subnetIPv4CIDR` from `netris_tenant_network_cidr` / `netris_tenant_subnet_cidr` (`192.168.101.0/24`, the CaaS tenant default network) |
 | `global.networking.excludedIpv4Cidrs` | computed: all of `10.0.0.0/8` (the Netris private allocation; tenant networks must not use 10.x, the E2E suites use 172.16-172.31 except 172.27 and 172.30), the bare-metal resolver `/32` (`dns_server`, handed to bare metal by the Netris default DHCP option set), OCP SNAT/DNAT `/32`, node subnet, `192.168.16.0/20`, BMC network, provisioning SNAT range, then from `.evpn-values.yaml` the VTEP CIDR, the Netris loopbacks (`acceptPrefixes`) and the node uplink networks, plus `netris_extra_excluded_cidrs` |
 | `aap.instanceGroups.networkFulfillment.config` | `NETRIS_CONTROLLER_URL` (HTTP NodePort), `NETRIS_USERNAME`, `NETRIS_VALIDATE_CERTS: "false"`, `NETRIS_SITE_ID`, `NETRIS_TENANT_ID: "1"`, `NETRIS_TENANT_NAME`, `NETRIS_MGMT_VPC_ID`, `NETRIS_MGMT_VPC_NAME`, `NETRIS_BM_PROVISIONING_VNET`, `NETRIS_RESOURCE_CLASS_MAP` (the FabricDomain needs it). There is no DNS key: OSAC has no per-resource DNS |
@@ -524,8 +525,7 @@ The focused BMaaS Netris networking invocation is:
 
 `DEPLOY_SUITE=bmaas` (profile `bmaas-ci`, `k8sManager: ""`) runs `tests/e2e/networking/bmaas` by directory. The standard BMaaS suite does not select that directory; it runs as its own `bmaas-sanity` test suite (`/test bmaas-sanity-netris`) against the same deployment. The networking directory is valid only with `DEPLOY_SUITE=bmaas`: its `PROTOCOL_ICMP` rules are rejected with cudn_evpn.
 
-`OSAC_CLUSTER_TEMPLATE=ocp-small make e2e INFRA=netris DEPLOY_SUITE=caas TEST_SUITE=caas_networking \
-  EXTRA_VARS="$IMG caas_guest_ingress_ip_range=172.22.1.240-172.22.1.243"`
+`OSAC_CLUSTER_TEMPLATE=ocp-small make e2e INFRA=netris DEPLOY_SUITE=caas TEST_SUITE=caas_networking EXTRA_VARS="$IMG"`
 
 It runs `tests/e2e/networking/caas`, which creates a tenant network and a BMaaS-backed CaaS cluster on it.
 
@@ -543,7 +543,7 @@ The full-profile invocation is:
 make e2e INFRA=netris DEPLOY_SUITE=full EXTRA_VARS="$IMG"
 ```
 
-`DEPLOY_SUITE=full` uses the `full-ci` OSAC profile and configures the same h00 underlay and CUDN EVPN prerequisites. `setup-full` prepares BMaaS-backed CaaS prerequisites, reapplies BMaaS defaults, then runs the VMaaS prerequisite check. `test-full` runs the serial OSAC mono-repo E2E set with its configured exclusions; it ignores `tests/e2e/networking/vmaas` (an ordered module) and `tests/e2e/networking/bmaas` (its `PROTOCOL_ICMP` rules are rejected with cudn_evpn) and includes the shared-subnet stretched test. The Netris PR workflows expose `bmaas-netris`, `vmaas-netris`, and the manual-only `caas-netris`; the stretched suite runs only by hand. The CaaS networking tests are also excluded from `test-full`; they run in the dedicated `caas-netris` suite.
+`DEPLOY_SUITE=full` uses the `full-ci` OSAC profile and configures the same h00 underlay and CUDN EVPN prerequisites. `setup-full` prepares BMaaS-backed CaaS prerequisites, reapplies BMaaS defaults, then runs the VMaaS prerequisite check. `test-full` runs the serial OSAC mono-repo E2E set with its configured exclusions; it ignores `tests/e2e/networking/vmaas` (an ordered module) and `tests/e2e/networking/bmaas` (its `PROTOCOL_ICMP` rules are rejected with cudn_evpn) and includes the shared-subnet stretched test. The Netris PR workflows expose `bmaas-netris`, `vmaas-netris`, and `caas-netris`; the stretched suite runs only by hand. The CaaS networking tests are also excluded from `test-full`; they run in the dedicated `caas-netris` suite.
 
 Suite fixtures create their own tenant `VirtualNetwork`, `Subnet`, `SecurityGroup`, and `ExternalIPPool` resources. Lab setup owns the cluster/fabric prerequisites and must not pre-create fixture-owned tenant resources. PodNetwork route advertisements support shared-subnet VMaaS/BMaaS traffic. Only the out-of-job `external_ip/` and `references/` tests of older osac checkouts require a separately provisioned and acknowledged route/return path for `172.27.0.0/16`; enable `ocp_vmaas_external_ip_tests_enabled` only after verifying that path. The NAT and ExternalIP tests of the main module and the billing files use the routed `198.51.100.128/25` pool and do not.
 
@@ -1216,16 +1216,9 @@ are `caas_netris_ingress_ip`, `caas_tenant_dhcp_start`, and
 `caas_tenant_dhcp_end`. It refuses to change DHCP on an already populated V-Net.
 
 The CaaS Netris E2E suite (`TEST_SUITE=caas_networking`) does not use that
-default tenant network: it creates its own `172.22.1.0/24` subnet. Its guest
-ingress VIPs come from `caas_guest_ingress_ip_range`, which the
-`e2e-caas-netris-full-install.yml` workflow sets to
-`172.22.1.240-172.22.1.243`. That range is inside the subnet's
-`172.22.1.192/26` load-balancer VIP block and outside its
-`172.22.1.129-172.22.1.190` DHCP range. Keep the range in sync with the
-subnet CIDR in `tests/e2e/networking/caas/test_caas_netris_networking.py`.
-For a manual run, select the automatic-endpoint template and pass the range
-through the root Makefile, for example
-`OSAC_CLUSTER_TEMPLATE=ocp-small EXTRA_VARS="$IMG caas_guest_ingress_ip_range=172.22.1.240-172.22.1.243"`.
+default tenant network: it creates its own subnet, and the `ocp-small` template
+leaves the API and ingress endpoints to the ClusterOrder controller. Only the
+`ocp-ci-small` template needs `caas_guest_ingress_ip_range`.
 
 The CaaS/MaaS deploy playbook resolves the tenant Subnet and VirtualNetwork to
 the Netris V-Net `osac-sn-<Subnet id>` and VPC `osac-vn-<VirtualNetwork id>`

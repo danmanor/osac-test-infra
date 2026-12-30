@@ -64,9 +64,9 @@ OCP_ANSIBLE_EXTRA = $(ANSIBLE_EXTRA) $(VMAAS_UNDERLAY_EXTRA)
 EVPN_VALUES_FILE = $(abspath .evpn-values.yaml)
 VMAAS_EVPN_VALUES_EXTRA = $(if $(filter $(EVPN_DEPLOY_SUITES),$(DEPLOY_SUITE)),-f $(EVPN_VALUES_FILE))
 # Netris values live in the service profile directories. prep-osac always
-# generates the runtime overlay; only these three profiles have a committed
-# netris.yaml.
-NETRIS_PROFILE_VALUES = $(if $(filter vmaas-ci bmaas-ci full-ci,$(OSAC_PROFILE)),-f values/$(OSAC_PROFILE)/netris.yaml)
+# generates the runtime overlay. caas-ci got its netris.yaml later than the other
+# profiles, so an older osac checkout may not have it.
+NETRIS_PROFILE_VALUES = $(if $(or $(filter-out caas-ci,$(OSAC_PROFILE)),$(shell test -f /opt/osac/osac-installer/values/caas-ci/netris.yaml && echo found)),-f values/$(OSAC_PROFILE)/netris.yaml)
 NETRIS_INSTANCE_VALUES_EXTRA = $(strip $(NETRIS_PROFILE_VALUES) -f values/$(OSAC_PROFILE)/netris-runtime.yaml)
 OSAC_TEST_TENANT_NAME ?= tenant1
 CAAS_BAREMETAL_INSTANCE_TYPE ?= ci-worker
@@ -465,6 +465,7 @@ COMPONENT_IMAGES = COMPONENT_STATE_DIR='$(COMPONENT_STATE_DIR)' $(abspath ../../
 # Only the application chart uses the component images: CI still builds and
 # loads them while the infrastructure charts install. AAP, the slowest part of the
 # application chart, starts then too, and --take-ownership hands it to the chart.
+# So does MCE, the slowest part of the infrastructure charts, where the profile has it.
 run-osac-setup:
 	@if [ -n "$(VMAAS_EVPN_VALUES_EXTRA)" ] && [ ! -s "$(EVPN_VALUES_FILE)" ]; then \
 		echo "Missing $(EVPN_VALUES_FILE); run make deploy-ocp DEPLOY_SUITE=$(DEPLOY_SUITE) first." >&2; \
@@ -479,8 +480,9 @@ run-osac-setup:
 	|| { oc get catalogsource,pods -n openshift-marketplace -o wide; exit 1; }
 	@echo "=== Installing OSAC infrastructure via Helm (make install-infra) ==="
 	KUBECONFIG=$(KUBECONFIG_ABS) $(abspath scripts/start-aap-early.sh) /opt/osac/osac-installer $(OSAC_NAMESPACE) \
-		-f values/$(OSAC_PROFILE)/instance.yaml $(NETRIS_INSTANCE_VALUES_EXTRA) & early_aap=$$!; \
-	trap 'kill $$early_aap 2>/dev/null; wait $$early_aap || true' EXIT; \
+		-f values/$(OSAC_PROFILE)/instance.yaml $(NETRIS_INSTANCE_VALUES_EXTRA) & early=$$!; \
+	$(if $(filter caas-ci full-ci,$(OSAC_PROFILE)),KUBECONFIG=$(KUBECONFIG_ABS) $(abspath scripts/start-mce-early.sh) & early="$$early $$!";) \
+	trap 'kill $$early 2>/dev/null; wait $$early || true' EXIT; \
 	cd /opt/osac/osac-installer && KUBECONFIG=$(KUBECONFIG_ABS) make install-infra \
 		PLATFORM=openshift \
 		PROFILE=$(OSAC_PROFILE) \

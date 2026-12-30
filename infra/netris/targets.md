@@ -129,8 +129,8 @@ OSAC mono-repo and is selected by directory, never by markers.
 
 | `DEPLOY_SUITE` | Base profile and Netris overlay | k8s manager | EVPN underlay | `BARE_METAL_SERVICES` | Setup target | Default `TEST_SUITE` |
 |---|---|---|---|---|---|---|
-| `caas` (default) | `caas-ci`, no overlay | `cudn_evpn` (profile) | yes | true | `setup-caas` | `caas` |
-| `maas` | `caas-ci`, no overlay | `cudn_evpn` (profile) | no | true | `setup-maas` | `maas` |
+| `caas` (default) | `caas-ci` + `values/caas-ci/netris.yaml` | `cudn_evpn` | yes | true | `setup-caas` | `caas` |
+| `maas` | `caas-ci` + `values/caas-ci/netris.yaml` | `cudn_evpn` | no | true | `setup-maas` | `maas` |
 | `bmaas` | `bmaas-ci` + `values/bmaas-ci/netris.yaml` | none (`""`) | no | true | `setup-bmaas` | `bmaas` |
 | `vmaas` | `vmaas-ci` + `values/vmaas-ci/netris.yaml` | `cudn_evpn` | yes | false | `setup-vmaas` | `vmaas` |
 | `full` | `full-ci` + `values/full-ci/netris.yaml` | `cudn_evpn` | yes | true | `setup-full` | `full` |
@@ -167,7 +167,7 @@ The PR E2E commands use the same split:
 |---|---|---|---|---|
 | `/test vmaas-netris` | `vmaas` | `vmaas` | `vmaas-ci` | `E2E / VMaaS Netris Full Install` |
 | `/test bmaas-netris` | `bmaas` | `bmaas` | `bmaas-ci` | `E2E / BMaaS Netris Full Install` |
-| `/test caas-netris` | `caas` | `caas_networking` | `caas-ci` | `E2E / CaaS Netris Full Install` (manual-only) |
+| `/test caas-netris` | `caas` | `caas_networking` | `caas-ci` | `E2E / CaaS Netris Full Install` |
 
 ## Make variables
 
@@ -512,7 +512,7 @@ catalog and `all.yml` list different keys.
 | `caas_netris_ingress_ip` | `192.168.101.28` | `configure-caas-tenant-network` |
 | `caas_tenant_dhcp_start` | `192.168.101.100` | `configure-caas-tenant-network` |
 | `caas_tenant_dhcp_end` | `192.168.101.254` | `configure-caas-tenant-network` |
-| `caas_guest_ingress_ip_range` | empty; set `172.22.1.240-172.22.1.243` for `caas_networking` | `prep-osac` |
+| `caas_guest_ingress_ip_range` | empty; only the `ocp-ci-small` template uses it | `prep-osac` |
 | `caas_baremetal_instance_type` | `ci-worker` | `Makefile`, `create-caas`, `prepare-caas-bmaas`, `setup-caas` |
 | `caas_baremetal_instance_type_profiles` | list, see `all.yml` | `prep-osac`, `prepare-caas-bmaas`, `setup-caas` |
 | `caas_baremetal_instance_type_fabric_port` | list, see `all.yml` | `setup-caas` |

@@ -112,8 +112,8 @@ case "$*" in *'bmaas/sanity/ '*) exit {sanity} ;; *) exit {regression} ;; esac
 
 
 class InstallOrderTest(unittest.TestCase):
-    def plan(self, *variables: str) -> str:
-        command = ["make", "-n", "-C", str(ROOT / "infra/netris"), "run-osac-setup", "DEPLOY_SUITE=bmaas", *variables]
+    def plan(self, *variables: str, suite: str = "bmaas") -> str:
+        command = ["make", "-n", "-C", str(ROOT / "infra/netris"), "run-osac-setup", f"DEPLOY_SUITE={suite}", *variables]
         env = {"PATH": os.environ["PATH"]}
         return subprocess.run(command, capture_output=True, text=True, check=True, env=env).stdout
 
@@ -127,6 +127,53 @@ class InstallOrderTest(unittest.TestCase):
 
     def test_a_deploy_outside_ci_has_no_images_to_wait_for(self) -> None:
         self.assertNotIn("build-components.sh", self.plan())
+
+    def test_mce_starts_early_only_where_the_profile_installs_it(self) -> None:
+        for suite, early in {"caas": True, "maas": True, "full": True, "bmaas": False, "vmaas": False}.items():
+            with self.subTest(suite=suite):
+                self.assertEqual("start-mce-early.sh" in self.plan("KUBECONFIG=/dev/null", suite=suite), early)
+
+
+class EarlyMceTest(unittest.TestCase):
+    """start-mce-early.sh against a fake oc: the CSV succeeds on its second read."""
+
+    def run_script(self, *, exists: bool, failing_creates: int) -> tuple[subprocess.CompletedProcess, int]:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "sleep").write_text("#!/bin/sh\n")
+            (Path(tmp) / "oc").write_text(
+                f"""#!/bin/sh
+echo "$1 $2" >> {tmp}/calls
+case "$1 $2" in
+"get csv") [ "$(grep -c 'get csv' {tmp}/calls)" -gt 1 ] && echo "multicluster-engine.v2.17.0   Succeeded" || echo "multicluster-engine.v2.17.0   Installing" ;;
+"get multiclusterengine") exit {0 if exists else 1} ;;
+"create --request-timeout=30s") grep -q '^kind: MultiClusterEngine$' && [ "$(grep -c 'create ' {tmp}/calls)" -gt {failing_creates} ] ;;
+esac
+"""
+            )
+            for name in ("sleep", "oc"):
+                (Path(tmp) / name).chmod(0o755)
+            run = subprocess.run(
+                [str(ROOT / "infra/netris/scripts/start-mce-early.sh")],
+                env={"PATH": f"{tmp}:{os.environ['PATH']}"},
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            return run, (Path(tmp) / "calls").read_text().count("create --request-timeout=30s")
+
+    def test_it_creates_mce_once_the_operator_is_ready(self) -> None:
+        run, creates = self.run_script(exists=False, failing_creates=2)
+        self.assertEqual((run.returncode, creates), (0, 3), run.stderr)
+        self.assertIn("=== Started MCE", run.stdout)
+
+    def test_it_leaves_an_existing_mce_alone(self) -> None:
+        run, creates = self.run_script(exists=True, failing_creates=0)
+        self.assertEqual((run.returncode, creates), (0, 0), run.stderr)
+
+    def test_a_failure_is_reported_and_left_to_the_hook(self) -> None:
+        run, creates = self.run_script(exists=False, failing_creates=99)
+        self.assertEqual((run.returncode, creates), (1, 6))
+        self.assertIn("the configure-mce hook creates it", run.stdout)
 
 
 class GatherTest(unittest.TestCase):
