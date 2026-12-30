@@ -48,7 +48,9 @@ test-vmaas-storage:
 		--junitxml=$(abspath $(REPORTS_DIR))/vmaas-storage.xml
 
 test-vmaas:
-	$(MAKE) test-vmaas-sanity-regression VMAAS_TEST_WORKERS=8 VMAAS_TEST_DIST=worksteal
+	mkdir -p $(REPORTS_DIR); bash trial-sampler.sh $(abspath $(REPORTS_DIR))/trial-sampler.txt & pid=$$!; \
+	$(MAKE) test-vmaas-sanity-regression VMAAS_TEST_WORKERS=8 VMAAS_TEST_DIST=worksteal; rc=$$?; \
+	kill $$pid; tail -400 $(abspath $(REPORTS_DIR))/trial-sampler.txt; exit $$rc
 
 # The VMaaS service tests (tests/e2e/vmaas/) and the reference tests, with the markers of
 # the scheduled VMaaS run of osac. VMAAS_TEST_WORKERS and VMAAS_TEST_DIST spread them over
