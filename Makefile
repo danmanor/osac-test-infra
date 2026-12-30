@@ -144,9 +144,7 @@ OSAC_CAAS_NETRIS_TEST_PATH ?= tests/e2e/networking/caas
 OSAC_MAAS_NETRIS_TEST_PATH ?= tests/e2e/maas/regression/netris
 
 test-caas-networking test-caas_networking:
-	@if [ -e "$(OSAC_MONO_DIR)/$(OSAC_CAAS_NETRIS_TEST_PATH)" ]; then \
-		cd $(OSAC_MONO_DIR) && uv run pytest $(OSAC_CAAS_NETRIS_TEST_PATH) -x -n 0 -v --tb=short; \
-	else echo "ERROR: CaaS Netris tests do not exist at $(OSAC_MONO_DIR)/$(OSAC_CAAS_NETRIS_TEST_PATH)" >&2; exit 2; fi
+	$(MAKE) test-caas-sanity-regression CAAS_TEST_PATHS="tests/e2e/caas/regression/ tests/e2e/references/"
 
 test-maas-networking test-maas_networking:
 	@if [ -e "$(OSAC_MONO_DIR)/$(OSAC_MAAS_NETRIS_TEST_PATH)" ]; then \
