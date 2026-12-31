@@ -90,7 +90,7 @@ test-caas:
 # scheduled CaaS run of osac. Serial: osac's conftest.py does not run the CaaS tests in parallel.
 test-caas-sanity-regression:
 	mkdir -p $(REPORTS_DIR)
-	cd $(OSAC_MONO_DIR) && uv run pytest tests/e2e/caas/ tests/e2e/references/ -m "sanity or regression or requires_caas or reference_common" -n 0 -v --tb=short --durations=30 $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/caas-sanity-regression.xml
+	cd $(OSAC_MONO_DIR) && uv run pytest tests/e2e/caas/regression/ tests/e2e/references/ -m "sanity or regression or requires_caas or reference_common" -n 0 -v --tb=short --durations=30 $(if $(TEST),-k "$(TEST)") --junitxml=$(abspath $(REPORTS_DIR))/caas-sanity-regression.xml
 
 # The sanity tier alone, as above.
 test-caas-sanity:
@@ -160,9 +160,7 @@ OSAC_CAAS_NETRIS_TEST_PATH ?= tests/e2e/networking/caas
 OSAC_MAAS_NETRIS_TEST_PATH ?= tests/e2e/maas/regression/netris
 
 test-caas-networking test-caas_networking:
-	@if [ -e "$(OSAC_MONO_DIR)/$(OSAC_CAAS_NETRIS_TEST_PATH)" ]; then \
-		cd $(OSAC_MONO_DIR) && uv run pytest $(OSAC_CAAS_NETRIS_TEST_PATH) -x -n 0 -v --tb=short; \
-	else echo "ERROR: CaaS Netris tests do not exist at $(OSAC_MONO_DIR)/$(OSAC_CAAS_NETRIS_TEST_PATH)" >&2; exit 2; fi
+	$(MAKE) run-tests INFRA=netris DEPLOY_SUITE=caas TEST_SUITE=caas-sanity-regression
 
 test-maas-networking test-maas_networking:
 	@if [ -e "$(OSAC_MONO_DIR)/$(OSAC_MAAS_NETRIS_TEST_PATH)" ]; then \
