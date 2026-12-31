@@ -48,21 +48,7 @@ test-vmaas-storage:
 		--junitxml=$(abspath $(REPORTS_DIR))/vmaas-storage.xml
 
 test-vmaas:
-	@if [ -n "$(TEST)" ]; then echo "ERROR: test-vmaas runs one ordered module; TEST (-k) must not slice it" >&2; exit 2; fi
-	mkdir -p $(REPORTS_DIR)
-	cd $(OSAC_MONO_DIR) || exit 2; \
-	main=0; billing=0; files=; \
-	uv run pytest $(VMAAS_SUITE_DIR)/test_vmaas_networking.py -x -n 0 -v --tb=short --junitxml=$(abspath $(REPORTS_DIR))/vmaas-networking.xml || main=$$?; \
-	for file in $(VMAAS_BILLING_FILES); do \
-		if [ -e "$(VMAAS_SUITE_DIR)/$$file" ]; then files="$$files $(VMAAS_SUITE_DIR)/$$file"; \
-		else echo "test-vmaas: skipping $$file, not in this osac checkout"; fi; \
-	done; \
-	if [ -n "$$files" ]; then \
-		uv run pytest $$files -x -n 0 -v --tb=short -o log_file_mode=a --junitxml=$(abspath $(REPORTS_DIR))/vmaas-billing.xml || billing=$$?; \
-	fi; \
-	echo "test-vmaas: main module exit $$main, billing files exit $$billing"; \
-	if [ "$$main" -ne 0 ]; then exit "$$main"; fi; \
-	exit "$$billing"
+	$(MAKE) run-tests INFRA=netris DEPLOY_SUITE=vmaas TEST_SUITE=vmaas-sanity
 
 # The VMaaS service tests (tests/e2e/vmaas/) and the reference tests, with the markers of
 # the scheduled VMaaS run of osac. Every VM runs on the OCP node: eight workers fit the
