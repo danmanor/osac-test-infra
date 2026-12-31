@@ -43,7 +43,7 @@ LAB_VAST_LOG_PATH ?= /var/log/osac-vast-clients.log
 # command line. Make passes both on to Ansible and to scripts/lab_topology.py,
 # which has the rules. Use the same values for every target of one lab.
 # LAB_TEST_SUITE names the suite that will run when it is not the deploy suite.
-LAB_TEST_SUITE ?=
+LAB_TEST_SUITE ?= caas-sanity
 
 # Public Make inputs are translated here into Ansible variables. User
 # EXTRA_VARS comes first; backend-owned deployment context and path mappings
