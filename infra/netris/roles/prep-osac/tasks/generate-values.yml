@@ -121,6 +121,12 @@
                'pullPolicy': ('IfNotPresent' if metering_echo_adapter_image.startswith('localhost/') else 'Always')
              }}}}
                     if metering_echo_adapter_image | default('') | length > 0 else {}), recursive=true)
+         | combine(({'notifications': {'image': {
+               'repository': notifications_image | regex_replace(':([^/]+)$', ''),
+               'tag': (notifications_image | regex_search(':([^/]+)$', '\1') or ['latest']) | first,
+               'pullPolicy': ('IfNotPresent' if notifications_image.startswith('localhost/') else 'Always')
+             }}}
+                    if notifications_image | default('') | length > 0 else {}), recursive=true)
          | combine({'aap': {'configAsCode': {
                'projectGitUri': aap_project_git_uri | default(osac_repo, true),
                'projectGitBranch': aap_project_git_branch | default(osac_ref | default(osac_branch), true)}}}, recursive=true)
