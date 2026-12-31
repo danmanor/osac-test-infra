@@ -13,10 +13,46 @@ e2e-code:
   - '!infra/netris/**'
   - '!quarantine/**'
 
-# The Netris backend: a change to it runs the VMaaS, BMaaS and CaaS Netris suites (.github/e2e-policy.yml).
+# The Netris backend and what its suites use outside infra/netris/: their workflows, and the scripts and actions that create
+# the EC2 box, build the images and load them. A change to it runs the VMaaS, BMaaS and CaaS Netris suites
+# (.github/e2e-policy.yml). The regular suites use none of these the same way: they build and load images with their own
+# code. Not here: actions that only collect or publish logs of every suite. One pattern, because osac-ci needs every entry
+# of a filter to match the same file; the trailing backslash joins the lines.
 netris-infra:
-  - 'infra/netris/**'
+  - "{infra/netris/**,\
+    Makefile,\
+    .github/actions/authorize-fork-pr/**,\
+    .github/actions/fetch-ec2-runner-*/**,\
+    .github/actions/fetch-netris-license/**,\
+    .github/actions/fetch-route53-creds/**,\
+    .github/actions/gather-ec2-runner-artifacts/**,\
+    .github/actions/install-grpcurl/**,\
+    .github/actions/prepare-helm-infra/**,\
+    .github/actions/validate-and-bootstrap/**,\
+    .github/scripts/component-not-deployed.sh,\
+    .github/scripts/load_image_onto_node.py,\
+    .github/scripts/retry.sh,\
+    .github/scripts/stage-netris-artifacts.sh,\
+    .github/scripts/ubi-mirror.sh,\
+    .github/workflows/e2e-bmaas-netris-full-install.yml,\
+    .github/workflows/e2e-caas-netris-full-install.yml,\
+    .github/workflows/e2e-vmaas-netris-full-install.yml,\
+    .github/workflows/e2e-pr-bmaas-netris.yml,\
+    .github/workflows/e2e-pr-caas-netris.yml,\
+    .github/workflows/e2e-pr-vmaas-netris.yml,\
+    .github/workflows/ec2-runner-provision.yml,\
+    .github/workflows/ec2-runner-teardown.yml,\
+    scripts/ec2-runner/build-components.sh,\
+    scripts/ec2-runner/gather-host-logs.sh,\
+    scripts/ec2-runner/provision.sh,\
+    scripts/ec2-runner/push-netris-secrets.sh,\
+    scripts/ec2-runner/push-route53-secrets.sh,\
+    scripts/ec2-runner/stage-netris-secrets.sh,\
+    scripts/ec2-runner/start-runner.sh,\
+    scripts/ec2-runner/teardown.sh,\
+    scripts/ec2-runner/verify-and-register.sh}"
   - '!**/*.md'
+
 # The lab storage endpoint: the VAST role, its playbooks, scripts and the
 # storage targets. A change here can break the vmaas-netris-vast suite without
 # touching the rest of the Netris backend. One pattern, because osac-ci needs every

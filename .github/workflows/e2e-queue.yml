@@ -100,7 +100,7 @@ jobs:
       notify-on-failure: false
       enable-ai-diagnostic: false
 
-  # The Netris suites, only for an entry that changes infra/netris/ (the netris-infra filter of .github/e2e-policy.yml).
+  # The Netris suites, only for an entry that the netris-infra filter of .github/e2e-policy.yml matches.
   # Each runs as `<suite>-run`, and the job named after the suite only reports how that ended. The result job of osac-ci
   # follows a suite by its deepest jobs, but a Netris suite is several jobs in a row (provision, push-secrets, e2e,
   # teardown) of which GitHub lists only those that have started, and provision and teardown sit deeper than the tests:
