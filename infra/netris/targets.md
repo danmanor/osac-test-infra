@@ -495,6 +495,7 @@ catalog and `all.yml` list different keys.
 | `bmf_operator_image` | empty | `prep-osac` |
 | `metering_service_image` | empty | `prep-osac` |
 | `metering_echo_adapter_image` | empty | `prep-osac` |
+| `notifications_image` | empty | `prep-osac` |
 | `aap_project_git_uri` | empty | `prep-osac` |
 | `aap_project_git_branch` | empty | `prep-osac` |
 
