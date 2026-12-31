@@ -15,10 +15,10 @@ echo "git $*" >> "${STUB_LOG}"
 case "$*" in
   "init "*)
     mkdir -p "$2/fulfillment-service" "$2/osac-operator" "$2/bare-metal-fulfillment-operator" \
-      "$2/osac-metering/metering-service" "$2/osac-metering/adapters"
+      "$2/osac-metering/metering-service" "$2/osac-metering/adapters" "$2/osac-notifications"
     for file in fulfillment-service/Containerfile osac-operator/Containerfile \
       bare-metal-fulfillment-operator/Containerfile osac-metering/metering-service/Containerfile \
-      osac-metering/adapters/Containerfile.echo-adapter; do
+      osac-metering/adapters/Containerfile.echo-adapter osac-notifications/Containerfile; do
       {
         echo 'FROM registry.access.redhat.com/ubi10/go-toolset:1.26.10-1793622842 AS builder'
         echo 'FROM registry.access.redhat.com/ubi10-minimal:10.2-1793642335'
@@ -150,6 +150,15 @@ test_build_ignores_overridden_core_keys() {
   assert_eq "${RC}" 0 "exit code (${OUT})"
   assert_eq "$(count_calls '^podman build')" 6 "podman build count"
   assert_eq "$(jq -cS . "${COMPONENT_STATE_DIR}/overrides.json" 2>&1)" "$(jq -cS . <<<"${CORE_OVERRIDES}")" "overrides.json"
+}
+
+test_build_adds_the_notifications_image() {
+  reset build_adds_the_notifications_image
+  export COMPONENTS_JSON_INPUT='[{"repo":"x/y","ref":"main","containerfile":"osac-notifications/Containerfile","context":".","imageKey":"notifications.image.repository"}]'
+  run build
+  assert_eq "${RC}" 0 "exit code (${OUT})"
+  assert_eq "$(count_calls '^podman build')" 7 "podman build count"
+  assert_eq "$(jq -r .notifications_image "${COMPONENT_STATE_DIR}/overrides.json" 2>&1)" "localhost/component-6:777" "notifications_image"
 }
 
 test_build_rejects_unknown_image_key() {
