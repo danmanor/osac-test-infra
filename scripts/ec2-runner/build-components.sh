@@ -87,8 +87,7 @@ components_json() {
     ]')
   local input="${COMPONENTS_JSON_INPUT:-}"
   if [[ -z "${input}" || "${input}" == "[]" ]]; then
-    jq -c --arg repo "${OSAC_REPO}" --arg ref "${OSAC_BRANCH}" \
-      '. + [{repo: $repo, ref: $ref, containerfile: "osac-notifications/Containerfile", context: ".", imageKey: "notifications.image.repository"}]' <<<"${core}"
+    echo "${core}"
     return
   fi
   jq -c --argjson core "${core}" '
