@@ -90,6 +90,7 @@ jobs:
           bash .github/scripts/fetch-private-run-artifact-test.sh
           bash .github/scripts/fabric-snapshot-test.sh
           bash .github/scripts/build-components-test.sh
+          bash .github/scripts/component-not-deployed-test.sh
           bash .github/scripts/router_gather_test.sh
           bash .github/scripts/install-hook-gather-test.sh
           bash .github/scripts/ec2-provision-launch-test.sh

@@ -49,6 +49,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 UBI_MIRROR_SCRIPT="${SCRIPT_DIR}/../../.github/scripts/ubi-mirror.sh"
+NOT_DEPLOYED_SCRIPT="${SCRIPT_DIR}/../../.github/scripts/component-not-deployed.sh"
 # shellcheck source=.github/scripts/retry.sh
 source "${SCRIPT_DIR}/../../.github/scripts/retry.sh"
 LOAD_IMAGE_SCRIPT="${LOAD_IMAGE_SCRIPT:-${SCRIPT_DIR}/../../.github/scripts/load_image_onto_node.py}"
@@ -188,6 +189,12 @@ build() {
       sha=$(git -C "${src}" rev-parse HEAD)
       pinned_sha[$repo]="${sha}"
       echo "Pinned ${repo} to SHA ${sha} (resolved from ref '${ref}')."
+    fi
+
+    # A component that the commit under test does not have yet.
+    if "${NOT_DEPLOYED_SCRIPT}" "${src}" "${file}" "${image_key}"; then
+      echo "::endgroup::"
+      continue
     fi
 
     component_dir="${src}"

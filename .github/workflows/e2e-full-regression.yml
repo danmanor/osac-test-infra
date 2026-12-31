@@ -472,6 +472,12 @@ jobs:
               echo "Pinned ${repo} to SHA ${sha} (resolved from ref '${ref}')."
             fi
 
+            # A component that the commit under test does not have yet.
+            if "${GITHUB_WORKSPACE}/.github/scripts/component-not-deployed.sh" "${src}" "${file}" "${image_key}"; then
+              echo "::endgroup::"
+              continue
+            fi
+
             # Derive component_dir (for CLI build, CRD discovery) from
             # the containerfile path, and build_context (for podman build)
             # from the optional context field.  When context is omitted,
