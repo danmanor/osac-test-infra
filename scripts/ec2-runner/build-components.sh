@@ -21,7 +21,8 @@
 # Bare-metal Fulfillment Operator, the metering service and the metering echo
 # adapter are always built from OSAC_REPO at OSAC_BRANCH, so a release branch
 # never runs main's images. COMPONENTS_JSON_INPUT adds more; an entry whose
-# imageKey names one of those core images is dropped.
+# imageKey names one of those core images is dropped. The notifications service
+# is one of the extra ones: release branches do not have its Containerfile.
 #
 # Env:
 #   COMPONENT_STATE_DIR     (all, required) directory for the files below
@@ -66,6 +67,7 @@ var_name_for() {
     bmf.image.repository) echo bmf_operator_image ;;
     metering.image.repository) echo metering_service_image ;;
     metering.echoAdapter.image.repository) echo metering_echo_adapter_image ;;
+    notifications.image.repository) echo notifications_image ;;
     *) return 1 ;;
   esac
 }
@@ -86,7 +88,8 @@ components_json() {
     ]')
   local input="${COMPONENTS_JSON_INPUT:-}"
   if [[ -z "${input}" || "${input}" == "[]" ]]; then
-    echo "${core}"
+    jq -c --arg repo "${OSAC_REPO}" --arg ref "${OSAC_BRANCH}" \
+      '. + [{repo: $repo, ref: $ref, containerfile: "osac-notifications/Containerfile", context: ".", imageKey: "notifications.image.repository"}]' <<<"${core}"
     return
   fi
   jq -c --argjson core "${core}" '
