@@ -29,6 +29,7 @@ netris-infra:
     .github/actions/install-grpcurl/**,\
     .github/actions/prepare-helm-infra/**,\
     .github/actions/validate-and-bootstrap/**,\
+    .github/scripts/component-not-deployed.sh,\
     .github/scripts/load_image_onto_node.py,\
     .github/scripts/retry.sh,\
     .github/scripts/stage-netris-artifacts.sh,\
