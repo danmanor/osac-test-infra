@@ -4,8 +4,8 @@
   gather_facts: false
   roles:
     - prepare-caas-network
-    - prepare-caas-bmaas
-    - setup-caas
-    # Tenant default networking needs the lab pool; osac's E2E fixtures create it
-    # from the facts this role exports to .env.infra (setup-caas used to own it).
+    - role: prepare-caas-bmaas
+      when: bare_metal_services | bool
+    - role: validate-caas-bmaas
+      when: bare_metal_services | bool
     - lab-external-ip-pool
