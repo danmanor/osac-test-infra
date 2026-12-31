@@ -229,6 +229,11 @@ build() {
     echo "::endgroup::"
   done
 
+  if ((${#images[@]} == 0)); then
+    echo "::error::No component of ${OSAC_REPO} at ${OSAC_BRANCH} can be built: is it an OSAC commit?"
+    exit 1
+  fi
+
   # By rename, so a reader never sees half a file; overrides.json last.
   printf '%s\n' "${images[@]}" > "${COMPONENT_STATE_DIR}/images.txt"
   echo "${overrides}" > "${COMPONENT_STATE_DIR}/overrides.json.tmp"
