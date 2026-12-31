@@ -106,6 +106,35 @@ case "$*" in *'bmaas/sanity/ '*) exit {sanity} ;; *) exit {regression} ;; esac
                     self.assertIn(f"Error {wanted}", run.stderr, said)
                 self.assertEqual(len((Path(tmp) / "calls").read_text().splitlines()), 2, said)
 
+    def test_caas_references_run_alone_after_the_clusters_and_either_can_fail(self) -> None:
+        # (caas, references, TEST filter) -> exit code
+        cases = {(0, 0, ""): 0, (1, 0, ""): 1, (0, 1, ""): 1, (5, 0, ""): 5, (5, 0, "iam"): 0, (0, 5, "create"): 0}
+        for (caas, references, test), wanted in cases.items():
+            with tempfile.TemporaryDirectory() as tmp:
+                uv = Path(tmp) / "uv"
+                uv.write_text(
+                    f"""#!/bin/sh
+echo "$*" >> {tmp}/calls
+case "$*" in *'e2e/caas/ '*) exit {caas} ;; *) exit {references} ;; esac
+""",
+                    encoding="utf-8",
+                )
+                uv.chmod(0o755)
+                run = subprocess.run(
+                    ["make", "test-caas-sanity-regression", f"OSAC_MONO_DIR={tmp}", f"REPORTS_DIR={tmp}/r", f"TEST={test}"],
+                    cwd=ROOT,
+                    env={"PATH": f"{tmp}:{os.environ['PATH']}"},
+                    capture_output=True,
+                    text=True,
+                )
+                said = f"caas {caas}, references {references}, TEST={test}: {run.stdout}{run.stderr}"
+                self.assertEqual(run.returncode, 0 if wanted == 0 else 2, said)
+                clusters, after = (Path(tmp) / "calls").read_text(encoding="utf-8").splitlines()
+                self.assertIn("run pytest tests/e2e/caas/ ", clusters)
+                self.assertIn(" -n 3 --dist loadgroup ", clusters)
+                self.assertIn("run pytest tests/e2e/references/ ", after)
+                self.assertIn(" -n 0 ", after)
+
     def test_networking_stays_serial(self) -> None:
         # One ordered module that holds all three hosts at once.
         self.assertEqual(workers("test-bmaas"), [0])

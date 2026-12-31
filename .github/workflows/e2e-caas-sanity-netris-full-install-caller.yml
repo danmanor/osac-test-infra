@@ -1,0 +1,30 @@
+---
+# Nightly run of the CaaS service tests (sanity and regression tiers) on the
+# Netris lab. For a pull request, use /test caas-sanity-netris
+# (the sanity tier only).
+name: E2E CaaS Sanity and Regression Netris Full Install
+
+permissions:
+  contents: read
+  pull-requests: read
+
+on:
+  schedule:
+    # Between the VMaaS (00:00) and CaaS networking (01:12) Netris runs, so the
+    # suites do not ask for a metal box at once.
+    - cron: "36 0 * * *"
+  workflow_dispatch:
+
+jobs:
+  e2e-caas-sanity-netris:
+    uses: ./.github/workflows/e2e-caas-netris-full-install.yml
+    with:
+      deploy-suite: caas
+      test-suite: caas-sanity-regression
+      test-timeout-minutes: 180
+      # The OCP node and five hosts: three clusters run at once, two of them with two workers.
+      lab-servers: "6"
+      # Room for three hosted control planes. One needs about 44 GiB together with OSAC.
+      lab-ocp-memory-gb: "80"
+      # Periodic failures page the on-call; a run asked for by hand does not.
+      notify-on-failure: ${{ github.event_name == 'schedule' }}

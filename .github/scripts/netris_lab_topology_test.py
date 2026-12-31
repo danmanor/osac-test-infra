@@ -41,7 +41,9 @@ def errors(deploy_suite: str = "", test_suite: str = "", **counts: object) -> li
 class RulesTest(unittest.TestCase):
     def test_default_lab_fits_every_suite(self) -> None:
         for suite in lab_topology.SUITE_SERVERS:
-            self.assertEqual(errors(suite), [], suite)
+            # Its caller asks for more servers.
+            servers = {"servers": 6} if suite == "caas-sanity-regression" else {}
+            self.assertEqual(errors(suite, **servers), [], suite)
 
     def test_smallest_lab(self) -> None:
         found = errors("vmaas", spines=1, leaves=1, general_softgates=1, snat_softgates=1, servers=1, oob=0)
@@ -169,14 +171,18 @@ class WorkflowTest(unittest.TestCase):
                     self.assertIn(said, run.stdout + run.stderr, suite)
 
     def test_test_suite_reaches_the_rules_and_the_tests(self) -> None:
-        for suite in ("bmaas", "vmaas"):
+        for suite, default in (
+            ("bmaas", "inputs.deploy-suite"),
+            ("vmaas", "inputs.deploy-suite"),
+            ("caas", "'caas_networking'"),
+        ):
             jobs = yaml.safe_load((WORKFLOWS / f"e2e-{suite}-netris-full-install.yml").read_text())["jobs"]
             check = next(step for step in jobs["authorize"]["steps"] if step.get("name") == "Validate lab topology")
             self.assertEqual(check["env"].get("TEST_SUITE"), "${{ inputs.test-suite }}", suite)
             self.assertIn('--test-suite "${TEST_SUITE}"', check["run"], suite)
             self.assertEqual(jobs["e2e"]["env"].get("LAB_TEST_SUITE"), "${{ inputs.test-suite }}", suite)
             run = next(step for step in jobs["e2e"]["steps"] if step.get("id") == "test")
-            self.assertEqual(run["env"].get("TEST_SUITE"), "${{ inputs.test-suite || inputs.deploy-suite }}", suite)
+            self.assertEqual(run["env"].get("TEST_SUITE"), f"${{{{ inputs.test-suite || {default} }}}}", suite)
             self.assertIn('TEST_SUITE="${TEST_SUITE}"', run["run"], suite)
 
     def test_stretched_is_a_choice_that_deploys_full(self) -> None:
