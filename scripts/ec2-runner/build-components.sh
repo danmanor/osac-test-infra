@@ -50,6 +50,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 UBI_MIRROR_SCRIPT="${SCRIPT_DIR}/../../.github/scripts/ubi-mirror.sh"
+NOT_DEPLOYED_SCRIPT="${SCRIPT_DIR}/../../.github/scripts/component-not-deployed.sh"
 # shellcheck source=.github/scripts/retry.sh
 source "${SCRIPT_DIR}/../../.github/scripts/retry.sh"
 LOAD_IMAGE_SCRIPT="${LOAD_IMAGE_SCRIPT:-${SCRIPT_DIR}/../../.github/scripts/load_image_onto_node.py}"
@@ -192,6 +193,12 @@ build() {
       echo "Pinned ${repo} to SHA ${sha} (resolved from ref '${ref}')."
     fi
 
+    # A component that the commit under test does not have yet.
+    if "${NOT_DEPLOYED_SCRIPT}" "${src}" "${file}" "${image_key}"; then
+      echo "::endgroup::"
+      continue
+    fi
+
     component_dir="${src}"
     containerfile_name="${file}"
     if [[ "${file}" == */* ]]; then
@@ -223,6 +230,11 @@ build() {
     vars+=("${var_name}")
     echo "::endgroup::"
   done
+
+  if ((${#images[@]} == 0)); then
+    echo "::error::No component of ${OSAC_REPO} at ${OSAC_BRANCH} can be built: is it an OSAC commit?"
+    exit 1
+  fi
 
   # By rename, so a reader never sees half a file; overrides.json last.
   printf '%s\n' "${images[@]}" > "${COMPONENT_STATE_DIR}/images.txt"

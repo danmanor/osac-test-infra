@@ -12,6 +12,11 @@ mkdir -p "${WORK}/bin"
 cat > "${WORK}/bin/git" <<'STUB'
 #!/usr/bin/env bash
 echo "git $*" >> "${STUB_LOG}"
+if [[ -n "${STUB_EMPTY_COMMIT:-}" && "$1" == init ]]; then
+  mkdir -p "$2/osac-installer/charts/osac"
+  echo 'global: {}' > "$2/osac-installer/charts/osac/values.yaml"
+  exit 0
+fi
 case "$*" in
   "init "*)
     mkdir -p "$2/fulfillment-service" "$2/osac-operator" "$2/bare-metal-fulfillment-operator" \
@@ -150,6 +155,16 @@ test_build_ignores_overridden_core_keys() {
   assert_eq "${RC}" 0 "exit code (${OUT})"
   assert_eq "$(count_calls '^podman build')" 6 "podman build count"
   assert_eq "$(jq -cS . "${COMPONENT_STATE_DIR}/overrides.json" 2>&1)" "$(jq -cS . <<<"${CORE_OVERRIDES}")" "overrides.json"
+}
+
+test_build_fails_when_every_component_is_skipped() {
+  reset build_fails_when_every_component_is_skipped
+  # The chart values without any component, and no Containerfile.
+  export STUB_EMPTY_COMMIT=1
+  run build
+  unset STUB_EMPTY_COMMIT
+  [[ "${RC}" -ne 0 ]] || fail "expected a non-zero exit"
+  assert_contains "${OUT}" "No component of" "error output"
 }
 
 test_build_adds_the_notifications_image() {
