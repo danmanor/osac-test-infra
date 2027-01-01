@@ -109,6 +109,7 @@ import requests
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ci_observe_phases as phases
 from ci_observe_phases import FilterRefused, parse_end
+from ci_observe_run_evidence import GitHubRateLimited
 import github_credentials
 
 logger = logging.getLogger(__name__)
@@ -1639,12 +1640,29 @@ class CIObservePRs:
     argument is a WorkflowExporter (it has _get, headers and _github_token)
     or a StandaloneAPI; the writer only uses _get and headers."""
 
-    def __init__(self, db_file=None, api=None, repos=None):
+    def __init__(self, db_file=None, api=None, repos=None,
+                   rate_limit_floor=MIN_RATE_LIMIT_REMAINING,
+                   min_rate_limit_remaining=None):
         self.db_file = db_file or PRS_DB_FILE
         # The read side needs no API at all; a read with no api argument is
         # valid. backfill() requires one.
         self.api = api
         self.repos_filter = list(repos or [])
+        # The REST floor is per instance: a caller with a different share of
+        # the token can stop at its own reserve without changing the module
+        # default for the other readers. `min_rate_limit_remaining` is the
+        # constant's name, accepted as an alias for callers that use it.
+        if min_rate_limit_remaining is not None:
+            rate_limit_floor = min_rate_limit_remaining
+        if isinstance(rate_limit_floor, bool) or not isinstance(rate_limit_floor, int):
+            raise TypeError(
+                f"rate_limit_floor must be an integer, got {rate_limit_floor!r}"
+            )
+        if rate_limit_floor < 0:
+            raise ValueError(
+                f"rate_limit_floor cannot be negative: {rate_limit_floor!r}"
+            )
+        self.rate_limit_floor = rate_limit_floor
         self.api_calls = 0
         self.rate_limit_remaining = None
         self.graphql_calls = 0
@@ -1659,6 +1677,9 @@ class CIObservePRs:
         self.teams_refused = 0
         self._teams_only = set()
         self._legacy_refreshes = 0
+        # Set when a pre-request reserve check stops this pass; the reason
+        # is repeated in the summary and in the next budget check.
+        self._budget_stop_reason = ""
         # --refresh-old: refetch every older record in this pass, not a
         # bounded number. Each refetched row counts as stored, so a run
         # stopped by the rate limit resumes where it stopped.
@@ -1790,6 +1811,12 @@ class CIObservePRs:
     def _get(self, url):
         if self.api is None:
             raise RuntimeError("the pull-request backfill needs a GitHub API object")
+        floor = self._budget_floor_reason()
+        if floor:
+            # The previous answer may have landed on the reserve. Stop
+            # before the next request rather than crossing it.
+            self._budget_stop_reason = floor
+            raise GitHubRateLimited(floor)
         self.api_calls += 1
         resp = self.api._get(url)
         remaining = resp.headers.get("X-RateLimit-Remaining")
@@ -1803,6 +1830,9 @@ class CIObservePRs:
         affected pull request as incomplete so the next run retries it."""
         try:
             resp = self._get(url)
+        except GitHubRateLimited as exc:
+            logger.warning("GitHub request stopped for %s: %s", url, exc)
+            return None, None
         except requests.RequestException as exc:
             logger.warning("GitHub request failed for %s: %s", url, exc)
             return None, None
@@ -1829,6 +1859,10 @@ class CIObservePRs:
         post = getattr(self.api, "_post", None)
         if post is None:
             return None, [{"message": "this API object cannot post"}]
+        floor = self._budget_floor_reason()
+        if floor:
+            self._budget_stop_reason = floor
+            return None, [{"message": floor}]
         try:
             resp = post(GRAPHQL_URL, {"query": query, "variables": variables})
         except requests.RequestException as exc:
@@ -1952,6 +1986,7 @@ class CIObservePRs:
         self.teams_refused = 0
         self._teams_only = set()
         self._legacy_refreshes = 0
+        self._budget_stop_reason = ""
 
         cutoff = now - timedelta(days=days)
         cutoff_iso = _iso(cutoff)
@@ -1998,9 +2033,14 @@ class CIObservePRs:
                 # A broken listing is not an empty repository. Do not record
                 # coverage past a window that was never read.
                 summary["listing_complete"] = False
-                summary["stopped_early"] = summary["stopped_early"] or (
-                    f"the pull request listing failed for {repo}; coverage did not advance."
-                )
+                floor = self._budget_floor_reason()
+                if floor:
+                    summary["stopped_early"] = summary["stopped_early"] or floor
+                    stopped = True
+                else:
+                    summary["stopped_early"] = summary["stopped_early"] or (
+                        f"the pull request listing failed for {repo}; coverage did not advance."
+                    )
             if prs is None:
                 # Nothing was listed; the slice's counts still count. The
                 # fold matches the one after the pending loop below.
@@ -2361,6 +2401,9 @@ class CIObservePRs:
         )
         try:
             probe = self._get(url)
+        except GitHubRateLimited as exc:
+            logger.warning("GitHub request stopped for %s: %s", url, exc)
+            return None
         except requests.RequestException as exc:
             logger.warning("GitHub request failed for %s: %s", url, exc)
             return None
@@ -2570,10 +2613,12 @@ class CIObservePRs:
         reason every further call in this pass must stop. The floors are
         what leaves the shared budget usable by the exporter and by every
         interactive call between passes."""
-        if self.rate_limit_remaining is not None and self.rate_limit_remaining < MIN_RATE_LIMIT_REMAINING:
+        if self._budget_stop_reason:
+            return self._budget_stop_reason
+        if self.rate_limit_remaining is not None and self.rate_limit_remaining <= self.rate_limit_floor:
             return (
-                f"rate limit remaining {self.rate_limit_remaining} is below "
-                f"{MIN_RATE_LIMIT_REMAINING}. Re-run to resume."
+                f"rate limit remaining {self.rate_limit_remaining} is at or below "
+                f"the floor of {self.rate_limit_floor}. Re-run to resume."
             )
         if self.graphql_remaining is not None and self.graphql_remaining < MIN_GRAPHQL_REMAINING:
             return (

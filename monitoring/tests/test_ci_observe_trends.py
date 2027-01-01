@@ -25,6 +25,13 @@ from pathlib import Path
 
 import pytest
 
+from coverage_helpers import (
+    NOW,
+    case as stored_case,
+    coverage_stores,
+    pre_migration_suite_runs,
+    run as coverage_run,
+)
 from helpers import FakeResponse, make_job
 
 MONITORING = Path(__file__).resolve().parents[1]
@@ -543,6 +550,46 @@ class TestWriteDay:
         assert [tuple(row) for row in rows] == [("2026-11-01", 7), ("2026-11-02", 2)]
         assert [tuple(row) for row in coverage] == [("2026-11-01", 2, 1), ("2026-11-02", 1, 1)]
 
+    def test_store_cases_rebuilds_the_whole_day(self, trends, tmp_path):
+        conn, _, _ = coverage_stores(tmp_path)
+        try:
+            trends.store_cases(conn, coverage_run(501), [stored_case("a")], NOW)
+            trends.store_cases(conn, coverage_run(502), [stored_case("b")], NOW)
+
+            rows = conn.execute(
+                "SELECT run_id, test_id FROM test_runs ORDER BY run_id"
+            ).fetchall()
+            rollup = conn.execute(
+                "SELECT runs, passes, failures FROM test_rollup ORDER BY test_id"
+            ).fetchall()
+            fetch = conn.execute(
+                "SELECT state, reason, version FROM run_fetches WHERE run_id = 502"
+            ).fetchone()
+        finally:
+            conn.close()
+
+        assert [tuple(row) for row in rows] == [
+            (501, "tests/test_smoke.py::a"),
+            (502, "tests/test_smoke.py::b"),
+        ]
+        assert [tuple(row) for row in rollup] == [(1, 1, 0), (1, 1, 0)]
+        assert tuple(fetch) == ("parsed", "", trends.PARSER_VERSION)
+
+    def test_store_cases_reads_pre_migration_suite_runs(self, trends, tmp_path):
+        conn, _, _ = coverage_stores(tmp_path)
+        try:
+            pre_migration_suite_runs(conn)
+            trends.store_cases(conn, coverage_run(501), [stored_case("a")], NOW)
+            rows = conn.execute(
+                "SELECT run_id, test_id FROM test_runs"
+            ).fetchall()
+        finally:
+            conn.close()
+
+        assert [tuple(row) for row in rows] == [
+            (501, "tests/test_smoke.py::a"),
+        ]
+
     @staticmethod
     def row(day, failures):
         return {
@@ -598,6 +645,16 @@ class TestArtifactFetch:
 
         assert reason is None
         assert len(cases) == 3
+
+    def test_listing_stops_before_a_request_at_the_reserve(self, trends, github):
+        fetcher = trends.ArtifactFetcher(token=TOKEN, reserve=10)
+        fetcher.budget.remaining = 10
+        before = list(github.calls)
+
+        with pytest.raises(trends.GitHubRateLimited):
+            fetcher.fetch({"run_id": RUN_ID, "repo": "osac", "trigger": "pr"})
+
+        assert github.calls == before
 
     def test_an_expired_artifact_is_no_test_data_not_a_pass(self, trends, github, wfe):
         github.add(LIST_PATH, artifact_payload(wfe.API_URL, expired=True))

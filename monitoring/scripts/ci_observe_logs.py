@@ -105,9 +105,13 @@ State lives in trends.db:
                           RC_LANE_MARKER_RETRY_HOURS and a final one never
                           (the same log says the same thing); the marker is
                           deleted when the lane signs the run.
-    rollup_passes          the job "logs": when a pass last ran to its end,
-                          which the pages and CiObserveHourlyStoreStale read,
-                          and how many runs it left for the next passes
+    rollup_passes          the jobs "logs" and "root_causes": when each pass
+                           last ran to its end, which the pages and
+                           CiObserveHourlyStoreStale read. The root-cause
+                           pass is written only when the job-log lane was
+                           not refused, so a refused lane ages.
+                           The bundle pass also records how many runs it
+                           left for the next passes.
 
 The lookups share one GitHub token and one hourly budget with the exporter's
 polling, the run pages and the other rollups. A pass stops looking up when
@@ -140,6 +144,7 @@ import os
 import re
 import sqlite3
 import sys
+import time
 import zipfile
 from datetime import datetime, timedelta, timezone
 
@@ -200,6 +205,65 @@ MISSING_RETRY_HOURS = 6
 # exporter's polling and the run pages; below it the pass stops looking up
 # bundles and the next pass goes on (see ci_observe_run_evidence.GitHubBudget).
 GITHUB_RESERVE = int(os.getenv("CI_OBSERVE_LOGS_GITHUB_RESERVE", "1000"))
+
+# A GitHub edge can answer 429 or 5xx for a call that would succeed a moment
+# later. The call is retried with the wait GitHub names, or with an
+# exponential pause when it names none. After the last attempt the answer is
+# returned as it is: the caller decides whether it is a refusal, a terminal
+# missing log or a pending one. Network failures are retried the same way.
+RETRY_PAUSES = (1, 2, 4, 8)
+MAX_RETRY_AFTER = 120
+
+
+def _at_reserve(budget):
+    """Whether the shared budget is at or below the configured reserve."""
+    remaining = getattr(budget, "remaining", None)
+    reserve = getattr(budget, "reserve", None)
+    return remaining is not None and reserve is not None and remaining <= reserve
+
+
+def _retry_pause(response, attempt):
+    """The wait before the next attempt: Retry-After, else backoff."""
+    headers = getattr(response, "headers", None) or {}
+    retry_after = str(headers.get("Retry-After") or "")
+    if retry_after.isascii() and retry_after.isdigit():
+        return min(int(retry_after), MAX_RETRY_AFTER)
+    return RETRY_PAUSES[attempt]
+
+
+def request_with_retries(method, url: str, **kwargs):
+    """One HTTP request, retried on 429, 5xx and network failures.
+
+    `observe` is an optional response callback (the shared GitHub budget);
+    it sees every attempt. The last response is returned even when it is a
+    refusal, so the caller keeps its own terminal-versus-pending decision.
+    """
+    observe = kwargs.pop("observe", None)
+    budget = kwargs.pop("budget", None)
+    request = getattr(requests, method.lower())
+    for attempt in range(len(RETRY_PAUSES) + 1):
+        if _at_reserve(budget):
+            raise GitHubRateLimited(budget.describe())
+        try:
+            response = request(url, **kwargs)
+        except requests.exceptions.RequestException:
+            if attempt >= len(RETRY_PAUSES) or _at_reserve(budget):
+                raise
+            time.sleep(RETRY_PAUSES[attempt])
+            continue
+        if observe is not None:
+            observe(response)
+        if _at_reserve(budget):
+            return response
+        status = response.status_code
+        if not (status == 429 or 500 <= status < 600) or attempt >= len(RETRY_PAUSES):
+            return response
+        pause = _retry_pause(response, attempt)
+        close = getattr(response, "close", None)
+        if close is not None:
+            close()
+        time.sleep(pause)
+    raise AssertionError("unreachable")
 
 # The job-log lane fetches the failed job's GitHub log for at most this many
 # failed runs a pass, newest first: the backlog is worked off pass by pass,
@@ -346,15 +410,8 @@ def run_phase(run):
     return phases.failure_cause(run.get("conclusion"), run["failed_step"], None)["phase"] or "other"
 
 
-def open_state(db_path):
-    """The trends DB with this job's tables (it is the ci-observe store:
-    one place for what was read and what was not). The connection waits
-    up to a minute for the write lock: the exporter's document reads and
-    the other rollups share this file, and a locked-out write must wait
-    its turn, not fail the pass (the DB runs in WAL mode, so readers do
-    not block writers; the timeout covers the checkpoint moments)."""
-    conn = sqlite3.connect(db_path, timeout=60)
-    conn.row_factory = sqlite3.Row
+def ensure_log_tables(conn):
+    """Create and migrate this job's artifact-log tables on `conn`."""
     conn.execute(
         "CREATE TABLE IF NOT EXISTS artifact_logs ("
         " run_id TEXT NOT NULL, suite TEXT NOT NULL, repo TEXT NOT NULL,"
@@ -383,6 +440,19 @@ def open_state(db_path):
         " outcome TEXT NOT NULL, phase TEXT NOT NULL,"
         " lines INTEGER NOT NULL, PRIMARY KEY (run_id, suite, kind, signature))"
     )
+    return conn
+
+
+def open_state(db_path):
+    """The trends DB with this job's tables (it is the ci-observe store:
+    one place for what was read and what was not). The connection waits
+    up to a minute for the write lock: the exporter's document reads and
+    the other rollups share this file, and a locked-out write must wait
+    its turn, not fail the pass (the DB runs in WAL mode, so readers do
+    not block writers; the timeout covers the checkpoint moments)."""
+    conn = sqlite3.connect(db_path, timeout=60)
+    conn.row_factory = sqlite3.Row
+    ensure_log_tables(conn)
     # The fingerprint tables every writer and reader opens on the same
     # store (see rc_fingerprint.ensure_tables). The DDL commits inside,
     # and this is the pass's open: no half-written pass state exists yet.
@@ -732,7 +802,8 @@ def list_suite_jobs(run: dict, headers: dict, budget: GitHubBudget | None = None
            f"/attempts/{int(run['attempt'])}/jobs?per_page=100")
     observe = budget.observe if budget is not None else (lambda response: response)
     try:
-        response = observe(requests.get(url, headers=headers, timeout=60))
+        response = request_with_retries(
+            "get", url, headers=headers, timeout=60, observe=observe, budget=budget)
     except requests.exceptions.RequestException as error:
         raise GitHubRefused(f"listing the jobs of run {run['run_id']} failed: {error}") from None
     limited = rate_limit_refusal(response, "GitHub", "the run's job listing")
@@ -773,7 +844,9 @@ def fetch_job_log(job, run, headers, budget=None, *, max_bytes: int = RC_STEPLOG
     observe = budget.observe if budget is not None else (lambda response: response)
     url = f"{API_URL}/repos/{ORG}/{run['repo']}/actions/jobs/{job.get('id')}/logs"
     try:
-        response = requests.get(url, headers=headers, timeout=120, stream=True)
+        response = request_with_retries(
+            "get", url, headers=headers, timeout=120, stream=True,
+            observe=observe, budget=budget)
     except requests.exceptions.RequestException as error:
         raise GitHubRefused(f"reading the job log of run {run['run_id']} failed: {error}") from None
     try:
@@ -867,7 +940,7 @@ def steplog_lane(state, runs, budget, now, bound=None, markers=True):
     for run in runs:
         if limit and taken >= limit:
             break
-        if budget.low():
+        if _at_reserve(budget):
             stopped = budget.describe()
             break
         if markers:
@@ -937,15 +1010,16 @@ def fingerprint_catchup(state, runs, budget, now):
     """The root-cause catch-up riding every pass, after its bundle work:
     the job-log lane over the window's failed runs that hold no id of the
     current scheme. Returns the pass-summary fragment ("" when the lane
-    wrote nothing and did not stop) and whether GitHub refused the lane
-    (the pass's exit status says so)."""
+    wrote nothing and did not stop), whether GitHub refused the lane (the
+    pass's exit status says so), and whether the lane stopped early for any
+    reason (its freshness must not advance)."""
     candidates = [run for run in runs
                   if run["conclusion"] == "failure" and current_root_cause(state, run) is None]
     written, stopped, refused = steplog_lane(state, candidates, budget, now)
     fragment = f", {written} root-cause fingerprint(s) written from job logs" if written else ""
     if stopped is not None:
         fragment += f", the job-log lane stopped: {stopped}"
-    return fragment, refused
+    return fragment, refused, stopped is not None
 
 
 def refingerprint(state, runs, budget, now):
@@ -1238,7 +1312,9 @@ def main(argv=None):
         # The root-cause catch-up riding this pass (see fingerprint_catchup):
         # after the bundle work, off the same shared budget. A dry run
         # records nothing, so there is nothing for it to do.
-        fingerprints, lane_refused = fingerprint_catchup(state, runs, budget, now)
+        fingerprints, lane_refused, lane_stopped = fingerprint_catchup(
+            state, runs, budget, now
+        )
         summary += fingerprints
         if not args.resign and not lane_refused:
             summary += selection_catchup(state, budget, now, args.limit)
@@ -1249,6 +1325,13 @@ def main(argv=None):
             state.close()
             return 1
         phases.record_pass(state, "logs", now, summary, pending=left)
+        if not lane_stopped:
+            # The lane's own freshness is separate from the bundle work:
+            # any early stop (refusal, rate limit, or the reserve) leaves
+            # the old root-cause pass in place, so the stale alert can fire
+            # even though the bundles were read.
+            lane_summary = fingerprints.lstrip(", ") or "the job-log lane ran"
+            phases.record_pass(state, "root_causes", now, lane_summary)
     state.close()
     logger.info("%s%s", summary, " (dry run, nothing pushed or recorded)" if args.dry_run else "")
     return 1 if failed or lane_refused else 0

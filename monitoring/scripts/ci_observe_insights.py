@@ -704,6 +704,17 @@ class Stores:
         folder = os.path.dirname(self.jobs_db or self.trends_db or "")
         return phases.read_audit_summary(os.path.join(folder, phases.AUDIT_FILE_NAME))
 
+    def coverage_document(self, now):
+        """The verified coverage watermarks of the trends store, from the
+        same status_document the exporter's coverage endpoint serves. The
+        ledger is read-only here. A missing store is an unverified document,
+        never a fresh timestamp; a store that exists but cannot be read
+        raises, because an empty ledger with zero counts would hide the
+        failure."""
+        import ci_observe_coverage as coverage
+
+        return coverage.status_document_for_path(self.trends_db, now)
+
     def rollup_passes(self):
         """{job: finished_at} of the hourly rollups' last passes, or None
         when the table could not be read: a read failure is not 'the
@@ -1097,6 +1108,21 @@ class CIObserveInsights:
                 document["generated_at"] = iso(now)
                 # The one row a page's "About these numbers" panel reads: what
                 # is counted, over which window, and what is missing.
+                try:
+                    coverage = self.stores.coverage_document(now)
+                except sqlite3.Error as error:
+                    # The coverage read fails loudly on its own endpoint. A
+                    # page that only embeds it keeps answering, but says the
+                    # watermarks could not be read instead of showing an
+                    # empty ledger with zero counts.
+                    coverage = {
+                        "error": str(error),
+                        "status": "unverified",
+                        "generated_at": document["generated_at"],
+                    }
+                    document["notes"].append(
+                        f"coverage watermarks could not be read: {error}"
+                    )
                 document["about"] = [{
                     "population": document.get("population", ""),
                     "window": (
@@ -1105,6 +1131,7 @@ class CIObserveInsights:
                     "missing": "; ".join(document["notes"]) or "Nothing is missing in this window.",
                     "sources": sources,
                     "generated_at": document["generated_at"],
+                    "coverage": coverage,
                 }]
                 with self._lock:
                     self._cache[key] = (time.monotonic() + CACHE_SECONDS, document)
@@ -1195,6 +1222,7 @@ class CIObserveInsights:
                 ("trends", "Test results", "test results", "ci-observe-trends.timer"),
                 ("spans", "Inside the tests", "inside-the-tests numbers", "ci-observe-spans.timer"),
                 ("logs", "Error signatures", "error signatures", "ci-observe-logs.timer"),
+                ("root_causes", "Root causes", "root-cause fingerprints", "ci-observe-logs.timer"),
             ):
                 finished = phases.parse_time(passes.get(job))
                 if finished is None:
