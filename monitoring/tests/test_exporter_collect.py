@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from helpers import FakeResponse, make_gh_job, make_job, make_run, make_step
+from helpers import FakeResponse, R, make_gh_job, make_job, make_run, make_step, rows
 
 
 def gauge(metric, **labels):
@@ -17,14 +17,6 @@ def counter(metric, **labels):
     return metric.labels(**labels)._value.get()
 
 
-@pytest.fixture
-def R(wfe):
-    return lambda path: f"/repos/{wfe.ORG}/{path}"
-
-
-def rows(exporter, sql, *args):
-    with exporter._db() as conn:
-        return [dict(r) for r in conn.execute(sql, args).fetchall()]
 
 
 class TestProcessCompletedRun:
