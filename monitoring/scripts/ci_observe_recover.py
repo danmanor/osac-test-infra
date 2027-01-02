@@ -52,6 +52,7 @@ from ci_observe_run_evidence import (
     GitHubRateLimited,
     GitHubRefused,
     artifact_is_variant,
+    at_reserve,
     rate_limit_refusal,
 )
 
@@ -62,17 +63,6 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 TOKEN = os.getenv("PRIVATE_GITHUB_TOKEN")
-
-# The HTTP retry policy lives with the job-log lane that needs it; recovery
-# uses the same one through its injected clients.
-request_with_retries = logs.request_with_retries
-
-
-def _at_reserve(budget):
-    """Whether the shared budget is at or below the configured reserve."""
-    remaining = getattr(budget, "remaining", None)
-    reserve = getattr(budget, "reserve", None)
-    return remaining is not None and reserve is not None and remaining <= reserve
 
 
 @dataclass(frozen=True)
@@ -168,7 +158,7 @@ class CoverageGitHub:
         return headers
 
     def _get(self, url, label, etag=None):
-        if _at_reserve(self.budget):
+        if at_reserve(self.budget):
             raise GitHubRateLimited(self.budget.describe())
         headers = self.headers
         if etag:
@@ -434,7 +424,7 @@ class ArtifactClient:
         self.budget.observe(response)
 
     def _get(self, url, label):
-        if _at_reserve(self.budget):
+        if at_reserve(self.budget):
                 raise GitHubRateLimited(self.budget.describe())
         try:
             response = requests.get(url, headers=self.headers, timeout=60)
@@ -549,7 +539,7 @@ class ArtifactClient:
         """
         if not ref.archive_download_url:
             return None
-        if _at_reserve(self.budget):
+        if at_reserve(self.budget):
                 raise GitHubRateLimited(self.budget.describe())
         data, reason = self._evidence._download_artifact(ref.archive_download_url)
         if data is not None:
@@ -980,7 +970,7 @@ def recover_test_results(conn: sqlite3.Connection, runs: list[dict], client,
         run_id = _run_id(run)
         attempted += 1
         budget = getattr(fetcher, "budget", None)
-        if _at_reserve(budget):
+        if at_reserve(budget):
             pending += 1
             details[run_id] = budget.describe()
             continue
@@ -996,7 +986,7 @@ def recover_test_results(conn: sqlite3.Connection, runs: list[dict], client,
             recovered += 1
             details[run_id] = f"recovered {len(cases)} test(s) from the expected artifact"
             continue
-        if _at_reserve(budget):
+        if at_reserve(budget):
             pending += 1
             details[run_id] = budget.describe()
             continue
@@ -1796,7 +1786,7 @@ def recover_root_causes(conn: sqlite3.Connection, runs: list[dict], jobs, now: d
             continue
         attempted += 1
         budget = getattr(jobs, "budget", None)
-        if _at_reserve(budget):
+        if at_reserve(budget):
             pending += 1
             details[run_id] = _budget_reason(budget)
             break
@@ -1826,7 +1816,7 @@ def recover_root_causes(conn: sqlite3.Connection, runs: list[dict], jobs, now: d
             pending += 1
             details[run_id] = "the run's job listing holds no failed suite-leg job"
             continue
-        if _at_reserve(budget):
+        if at_reserve(budget):
             pending += 1
             details[run_id] = _budget_reason(budget)
             break
@@ -2116,11 +2106,13 @@ def _mark_unverified(conn, stores, now):
     conn.commit()
 
 
-def _verify(conn, exporter_db, trends_db, prs_db, github, now, stores):
+def _verify(conn, exporter_db, trends_db, prs_db, github, now):
     """Run the independent verifier for the run stores and pull requests."""
     audit = _audit_module()
     proofs = list(audit.verify_all(conn, exporter_db, trends_db, github, now))
-    prs_conn = sqlite3.connect(prs_db, timeout=5)
+    if not os.path.exists(prs_db):
+        raise FileNotFoundError(f"the pull request store {prs_db} does not exist")
+    prs_conn = sqlite3.connect(f"file:{prs_db}?mode=ro", uri=True, timeout=5)
     try:
         proofs.append(
             audit.verify_pull_requests(prs_conn, github, now, trends_conn=conn)
@@ -2269,7 +2261,7 @@ def reconcile(conn: sqlite3.Connection, exporter_db: str, trends_db: str,
         return result
     try:
         proofs = _verify(
-            conn, exporter_db, trends_db, prs_db, context.github, now, stores
+            conn, exporter_db, trends_db, prs_db, context.github, now
         )
     except (GitHubRateLimited, GitHubRefused) as error:
         _mark_unverified(conn, stores, now)
